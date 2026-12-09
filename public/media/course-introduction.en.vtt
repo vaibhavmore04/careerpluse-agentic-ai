@@ -1,0 +1,108 @@
+WEBVTT
+
+STYLE
+::cue { color: #f4f8ff; background-color: rgba(4, 8, 24, 0.9); }
+
+00:00:00.000 --> 00:00:05.531 line:89% position:50% size:76% align:center
+Welcome to CareerPluse, the practical
+learning program in generative and
+
+00:00:05.531 --> 00:00:08.850 line:89% position:50% size:76% align:center
+agentic AI from Heal
+Bharat Services.
+
+00:00:08.850 --> 00:00:13.037 line:89% position:50% size:76% align:center
+Start with everyday examples, then turn the
+ideas into working
+
+00:00:13.037 --> 00:00:17.225 line:89% position:50% size:76% align:center
+code. You can follow the first two modules
+without buying
+
+00:00:17.225 --> 00:00:18.900 line:89% position:50% size:76% align:center
+access to a model.
+
+00:00:19.583 --> 00:00:23.218 line:89% position:50% size:76% align:center
+Generative AI produces new content
+from a prompt.
+
+00:00:23.218 --> 00:00:27.761 line:89% position:50% size:76% align:center
+Ask for a customer support draft and a
+language model
+
+00:00:27.761 --> 00:00:30.033 line:89% position:50% size:76% align:center
+generates a useful starting point.
+
+00:00:30.033 --> 00:00:34.328 line:89% position:50% size:76% align:center
+That draft is not proof that the
+facts are right.
+
+00:00:34.328 --> 00:00:37.765 line:89% position:50% size:76% align:center
+Check names, policies, and numbers against
+reliable sources
+
+00:00:37.765 --> 00:00:39.483 line:89% position:50% size:76% align:center
+before you send it.
+
+00:00:40.167 --> 00:00:43.711 line:89% position:50% size:76% align:center
+Agentic AI can pursue a goal in
+several steps.
+
+00:00:43.711 --> 00:00:46.467 line:89% position:50% size:76% align:center
+An agent might look up an order,
+
+00:00:46.467 --> 00:00:49.617 line:89% position:50% size:76% align:center
+check the result, and draft the
+next action.
+
+00:00:49.617 --> 00:00:52.242 line:89% position:50% size:76% align:center
+Give it only the tools it needs.
+
+00:00:52.242 --> 00:00:55.992 line:89% position:50% size:76% align:center
+Set a stop limit, and require a
+person to approve
+
+00:00:55.992 --> 00:00:57.867 line:89% position:50% size:76% align:center
+actions that affect a customer.
+
+00:00:59.167 --> 00:01:03.595 line:89% position:50% size:76% align:center
+In the Python module, you will normalize
+messy records,
+
+00:01:03.595 --> 00:01:08.024 line:89% position:50% size:76% align:center
+run independent asynchronous lookups, and
+validate data that looks
+
+00:01:08.024 --> 00:01:09.992 line:89% position:50% size:76% align:center
+like an API response.
+
+00:01:09.992 --> 00:01:13.222 line:89% position:50% size:76% align:center
+The browser labs use small
+fixtures and tests,
+
+00:01:13.222 --> 00:01:16.452 line:89% position:50% size:76% align:center
+so you can see why an
+answer works
+
+00:01:16.452 --> 00:01:18.067 line:89% position:50% size:76% align:center
+without needing paid
+credentials.
+
+00:01:18.750 --> 00:01:21.475 line:89% position:50% size:76% align:center
+Use the study notes to
+review key terms.
+
+00:01:21.475 --> 00:01:23.859 line:89% position:50% size:76% align:center
+Then complete a lab and a quiz,
+
+00:01:23.859 --> 00:01:26.925 line:89% position:50% size:76% align:center
+and write down where you would use
+the technique.
+
+00:01:26.925 --> 00:01:31.820 line:89% position:50% size:76% align:center
+Open the roadmap and start with AI and
+generative AI
+
+00:01:31.820 --> 00:01:36.225 line:89% position:50% size:76% align:center
+foundations. Then move on to Python for AI
+development.
