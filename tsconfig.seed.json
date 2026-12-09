@@ -1,0 +1,19 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "CommonJS",
+    "moduleResolution": "Node",
+    "esModuleInterop": true,
+    "strict": true,
+    "skipLibCheck": true,
+    "outDir": ".tmp-seed",
+    "rootDir": "."
+  },
+  "include": [
+    "content/schemas/**/*.ts",
+    "content/manifest/**/*.ts",
+    "content/media/**/*.ts",
+    "content/modules/mod-01/**/*.ts",
+    "content/scripts/seed-emulator.ts"
+  ]
+}

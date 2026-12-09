@@ -1,0 +1,44 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && request.auth.token.role == 'admin';
+    }
+
+    function isReviewer() {
+      return isSignedIn() && (request.auth.token.role == 'reviewer' || isAdmin());
+    }
+
+    // Public course assets (notes PDFs, diagrams, original videos)
+    match /public/courses/{courseId}/{allPaths=**} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // Student project submission artifacts (max 5 MB, PDF/image only)
+    match /submissions/{uid}/projects/{projectId}/{fileName} {
+      allow read: if (isSignedIn() && request.auth.uid == uid) || isReviewer();
+      allow write: if isSignedIn()
+        && request.auth.uid == uid
+        && request.resource != null
+        && request.resource.size <= 5 * 1024 * 1024
+        && request.resource.contentType.matches('application/pdf|image/(png|jpeg|webp)');
+    }
+
+    // Server-issued certificates (written by Admin SDK only)
+    match /certificates/{certFile} {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    // Default deny
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

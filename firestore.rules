@@ -1,0 +1,469 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Assumed Data Model (CareerPluse Agentic AI & GenAI Platform)
+    // ===============================================================
+    //
+    // Collection: courses/{courseId}, modules/{moduleId}, lessons/{lessonId},
+    //             labs/{labId}, quizzes/{quizId}, projects/{projectId},
+    //             video_packages/{packageId}, media_catalog/{catalogId}
+    // Fields:
+    //   - status: string (required, enum: 'draft' | 'in_review' | 'published' | 'archived')
+    //   - [additional curriculum and media metadata fields managed by admins]
+    //
+    // Collection: course_manifests/{courseId}
+    // Fields:
+    //   - Public manifest payload (written by admins only, publicly readable)
+    //
+    // Collections (Server-Only / Admin SDK):
+    //   - lab_solutions_private/{labId}
+    //   - quiz_answer_keys/{quizId}
+    //   - ai_usage_quotas/{quotaId}
+    //
+    // Collection: users/{uid}
+    // Fields:
+    //   - displayName: string (required, 1..100 chars)
+    //   - email: string (required, valid email, 3..254 chars, immutable after create)
+    //   - role: string (required, 'student' on create, immutable for owner)
+    //   - preferredAssistLang: string (required, enum: 'en' | 'hinglish' | 'mr')
+    //   - createdAt: timestamp (required, immutable after create)
+    //   - lastActiveAt: timestamp (required)
+    //
+    // Subcollection: users/{uid}/enrollments/{courseId}
+    // Fields:
+    //   - enrolledAt: timestamp (required, immutable)
+    //   - mode: string (required, enum: 'guided' | 'fast_track')
+    //   - status: string (required, 'active' on create, immutable for client)
+    //
+    // Subcollection: users/{uid}/progress/{courseId}
+    //   - Read-only for owner/admin; written exclusively by Cloud Functions (Admin SDK)
+    //
+    // Subcollection: users/{uid}/notes/{noteId}
+    // Fields:
+    //   - lessonId: string (required, 1..128 chars)
+    //   - content: string (required, 0..20000 chars)
+    //   - bookmarks: list (required, max 50 items)
+    //   - updatedAt: timestamp (required)
+    //
+    // Subcollection: users/{uid}/flashcard_state/{cardId}
+    // Fields:
+    //   - easeFactor: number (required, 1.3..5.0)
+    //   - intervalDays: int (required, 0..36500)
+    //   - nextReviewAt: timestamp (required)
+    //   - repetitions: int (required, 0..100000)
+    //
+    // Collections: quiz_attempts/{attemptId}, lab_submissions/{submissionId}
+    // Fields:
+    //   - uid: string (owner UID)
+    //   - Written exclusively by Cloud Functions (Admin SDK)
+    //
+    // Collection: project_submissions/{submissionId}
+    // Fields:
+    //   - uid: string (required, matches creator auth.uid, immutable)
+    //   - projectId: string (required, 1..128 chars, immutable)
+    //   - repoUrl: string (required, http/https URL, 1..500 chars)
+    //   - demoUrl: string (required, empty or http/https URL, 0..500 chars)
+    //   - notes: string (required, 0..5000 chars)
+    //   - milestoneChecks: list (required, max 50 items)
+    //   - reviewStatus: string (required, 'submitted' on create; reviewer: 'submitted' | 'needs_revision' | 'approved')
+    //   - createdAt: timestamp (required, immutable)
+    //   - reviewerFeedback: string (optional, 0..5000 chars, reviewer/admin only)
+    //   - reviewedBy: string (optional, matches reviewer auth.uid, reviewer/admin only)
+    //   - reviewedAt: timestamp (optional, reviewer/admin only)
+    //
+    // Collection: certificates/{certId}
+    // Fields:
+    //   - uid: string (owner UID)
+    //   - Publicly verifiable via direct get; list restricted to owner or admin; server-written only
+    //
+    // Collection: leaderboard_public/{uid}
+    // Fields:
+    //   - optIn: bool (publicly readable when true; always readable by owner)
+    //   - Server-written only
+    //
+    // ===============================================================
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAuthenticated() {
+      return isSignedIn();
+    }
+
+    function isAdmin() {
+      return isSignedIn()
+        && 'role' in request.auth.token
+        && request.auth.token.role == 'admin';
+    }
+
+    function isReviewer() {
+      return isSignedIn()
+        && 'role' in request.auth.token
+        && request.auth.token.role == 'reviewer';
+    }
+
+    function isReviewerOrAdmin() {
+      return isAdmin() || isReviewer();
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isDocOwner() {
+      return isSignedIn() && resource.data.uid == request.auth.uid;
+    }
+
+    function uidUnchanged() {
+      return !('uid' in request.resource.data)
+        || request.resource.data.uid == request.auth.uid;
+    }
+
+    function uidNotModified() {
+      return !('uid' in request.resource.data)
+        || request.resource.data.uid == resource.data.uid;
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function validStringLength(field, minLen, maxLen) {
+      return request.resource.data[field] is string
+        && request.resource.data[field].size() >= minLen
+        && request.resource.data[field].size() <= maxLen;
+    }
+
+    function isValidUrl(url) {
+      return url is string
+        && (url.matches('^https://.*') || url.matches('^http://.*'));
+    }
+
+    function isValidEmail(email) {
+      return email is string
+        && email.matches('^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$');
+    }
+
+    function isValidList(listData, maxSize) {
+      return listData is list && listData.size() <= maxSize;
+    }
+
+    function isValidOptionalString(field, minLen, maxLen) {
+      return !(field in request.resource.data)
+        || (request.resource.data[field] is string
+            && request.resource.data[field].size() >= minLen
+            && request.resource.data[field].size() <= maxLen);
+    }
+
+    // ===============================================================
+    // Domain Validators (Used in BOTH create and update rules)
+    // ===============================================================
+
+    function isValidCurriculumDoc(data) {
+      return 'status' in data
+        && data.status is string
+        && data.status in ['draft', 'in_review', 'published', 'archived'];
+    }
+
+    function isValidUser(data) {
+      return hasOnlyAllowedFields(['displayName', 'email', 'role', 'preferredAssistLang', 'createdAt', 'lastActiveAt'])
+        && hasRequiredFields(['displayName', 'email', 'role', 'preferredAssistLang', 'createdAt', 'lastActiveAt'])
+        && data.displayName is string
+        && data.displayName.size() >= 1
+        && data.displayName.size() <= 100
+        && data.email is string
+        && data.email.size() >= 3
+        && data.email.size() <= 254
+        && isValidEmail(data.email)
+        && data.role in ['student', 'reviewer', 'admin']
+        && data.preferredAssistLang in ['en', 'hinglish', 'mr']
+        && data.createdAt is timestamp
+        && data.lastActiveAt is timestamp;
+    }
+
+    function isValidEnrollment(data) {
+      return hasOnlyAllowedFields(['enrolledAt', 'mode', 'status'])
+        && hasRequiredFields(['enrolledAt', 'mode', 'status'])
+        && data.enrolledAt is timestamp
+        && data.mode in ['guided', 'fast_track']
+        && data.status in ['active', 'completed', 'paused'];
+    }
+
+    function isValidNote(data) {
+      return hasOnlyAllowedFields(['lessonId', 'content', 'bookmarks', 'updatedAt'])
+        && hasRequiredFields(['lessonId', 'content', 'bookmarks', 'updatedAt'])
+        && data.lessonId is string
+        && data.lessonId.size() >= 1
+        && data.lessonId.size() <= 128
+        && data.content is string
+        && data.content.size() <= 20000
+        && isValidList(data.bookmarks, 50)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFlashcardState(data) {
+      return hasOnlyAllowedFields(['easeFactor', 'intervalDays', 'nextReviewAt', 'repetitions'])
+        && hasRequiredFields(['easeFactor', 'intervalDays', 'nextReviewAt', 'repetitions'])
+        && data.easeFactor is number
+        && data.easeFactor >= 1.3
+        && data.easeFactor <= 5.0
+        && data.intervalDays is int
+        && data.intervalDays >= 0
+        && data.intervalDays <= 36500
+        && data.nextReviewAt is timestamp
+        && data.repetitions is int
+        && data.repetitions >= 0
+        && data.repetitions <= 100000;
+    }
+
+    function isValidProjectSubmissionBase(data) {
+      return hasOnlyAllowedFields([
+          'uid', 'projectId', 'repoUrl', 'demoUrl', 'notes',
+          'milestoneChecks', 'reviewStatus', 'createdAt',
+          'reviewerFeedback', 'reviewedBy', 'reviewedAt'
+        ])
+        && hasRequiredFields([
+          'uid', 'projectId', 'repoUrl', 'demoUrl', 'notes',
+          'milestoneChecks', 'reviewStatus', 'createdAt'
+        ])
+        && data.uid is string
+        && data.uid.size() >= 1
+        && data.uid.size() <= 128
+        && data.projectId is string
+        && data.projectId.size() >= 1
+        && data.projectId.size() <= 128
+        && data.repoUrl is string
+        && data.repoUrl.size() >= 1
+        && data.repoUrl.size() <= 500
+        && isValidUrl(data.repoUrl)
+        && data.demoUrl is string
+        && data.demoUrl.size() <= 500
+        && (data.demoUrl == '' || isValidUrl(data.demoUrl))
+        && data.notes is string
+        && data.notes.size() <= 5000
+        && isValidList(data.milestoneChecks, 50)
+        && data.reviewStatus in ['submitted', 'needs_revision', 'approved']
+        && data.createdAt is timestamp
+        && isValidOptionalString('reviewerFeedback', 0, 5000)
+        && (!('reviewedBy' in data) || (data.reviewedBy is string && data.reviewedBy.size() >= 1 && data.reviewedBy.size() <= 128))
+        && (!('reviewedAt' in data) || data.reviewedAt is timestamp);
+    }
+
+    // ===============================================================
+    // Public / Published Curriculum Collections
+    // ===============================================================
+
+    match /courses/{courseId} {
+      allow read: if isReviewerOrAdmin() || resource.data.status == 'published';
+      allow create, update: if isAdmin() && isValidCurriculumDoc(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    match /modules/{moduleId} {
+      allow read: if isReviewerOrAdmin() || resource.data.status == 'published';
+      allow create, update: if isAdmin() && isValidCurriculumDoc(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    match /lessons/{lessonId} {
+      allow read: if isReviewerOrAdmin() || resource.data.status == 'published';
+      allow create, update: if isAdmin() && isValidCurriculumDoc(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    match /labs/{labId} {
+      allow read: if isReviewerOrAdmin() || resource.data.status == 'published';
+      allow create, update: if isAdmin() && isValidCurriculumDoc(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    match /quizzes/{quizId} {
+      allow read: if isReviewerOrAdmin() || resource.data.status == 'published';
+      allow create, update: if isAdmin() && isValidCurriculumDoc(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    match /projects/{projectId} {
+      allow read: if isReviewerOrAdmin() || resource.data.status == 'published';
+      allow create, update: if isAdmin() && isValidCurriculumDoc(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    match /video_packages/{packageId} {
+      allow read: if isReviewerOrAdmin() || resource.data.status == 'published';
+      allow create, update: if isAdmin() && isValidCurriculumDoc(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    match /media_catalog/{catalogId} {
+      allow read: if isReviewerOrAdmin() || resource.data.status == 'published';
+      allow create, update: if isAdmin() && isValidCurriculumDoc(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    match /course_manifests/{courseId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // ===============================================================
+    // Server-Only Private Collections (Admin SDK / Cloud Functions only)
+    // ===============================================================
+
+    match /lab_solutions_private/{labId} {
+      allow read, write: if false;
+    }
+
+    match /quiz_answer_keys/{quizId} {
+      allow read, write: if false;
+    }
+
+    match /ai_usage_quotas/{quotaId} {
+      allow read, write: if false;
+    }
+
+    // ===============================================================
+    // User Profiles & Private Subcollections
+    // ===============================================================
+
+    match /users/{uid} {
+      allow read: if isOwner(uid) || isAdmin();
+      allow create: if isOwner(uid)
+        && isValidUser(request.resource.data)
+        && request.resource.data.role == 'student';
+      allow update: if isOwner(uid)
+        && isValidUser(request.resource.data)
+        && areImmutableFieldsUnchanged(['email', 'role', 'createdAt'])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'displayName', 'preferredAssistLang', 'lastActiveAt'
+        ]);
+      allow delete: if false;
+
+      match /enrollments/{courseId} {
+        allow read: if isOwner(uid) || isAdmin();
+        allow create: if isOwner(uid)
+          && isValidEnrollment(request.resource.data)
+          && request.resource.data.status == 'active';
+        allow update: if isOwner(uid)
+          && isValidEnrollment(request.resource.data)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['mode']);
+        allow delete: if false;
+      }
+
+      match /progress/{courseId} {
+        allow read: if isOwner(uid) || isAdmin();
+        allow write: if false;
+      }
+
+      // Practice data is self-reported. It never writes to verified progress or certificates.
+      match /practice_progress/{courseId} {
+        allow get: if isOwner(uid);
+        allow create, update: if isOwner(uid)
+          && courseId == 'agentic-genai-master'
+          && request.resource.data.keys().hasOnly([
+            'currentModuleId', 'currentLessonId', 'completedLessonIds', 'stageProgressMap',
+            'passedQuizIds', 'passedLabIds', 'weakSkillTags', 'weeklyGoalLessons', 'xpTotal',
+            'level', 'streakDays', 'lastActiveDate', 'earnedBadges', 'skillScores', 'activityHistory'
+          ]);
+      }
+
+      match /notes/{noteId} {
+        allow read, delete: if isOwner(uid);
+        allow create, update: if isOwner(uid)
+          && isValidNote(request.resource.data);
+      }
+
+      match /flashcard_state/{cardId} {
+        allow read, delete: if isOwner(uid);
+        allow create, update: if isOwner(uid)
+          && isValidFlashcardState(request.resource.data);
+      }
+    }
+
+    // ===============================================================
+    // Grading & Submissions
+    // ===============================================================
+
+    match /quiz_attempts/{attemptId} {
+      allow read: if isReviewerOrAdmin() || isDocOwner();
+      allow write: if false;
+    }
+
+    match /lab_submissions/{submissionId} {
+      allow read: if isReviewerOrAdmin() || isDocOwner();
+      allow write: if false;
+    }
+
+    match /project_submissions/{submissionId} {
+      allow read: if isReviewerOrAdmin() || isDocOwner();
+      allow create: if isSignedIn()
+        && request.resource.data.uid == request.auth.uid
+        && uidUnchanged()
+        && hasOnlyAllowedFields([
+          'uid', 'projectId', 'repoUrl', 'demoUrl',
+          'notes', 'milestoneChecks', 'reviewStatus', 'createdAt'
+        ])
+        && isValidProjectSubmissionBase(request.resource.data)
+        && request.resource.data.reviewStatus == 'submitted';
+      allow update: if (
+          isDocOwner()
+          && resource.data.reviewStatus == 'submitted'
+          && uidNotModified()
+          && areImmutableFieldsUnchanged(['uid', 'projectId', 'reviewStatus', 'createdAt'])
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'repoUrl', 'demoUrl', 'notes', 'milestoneChecks'
+          ])
+          && isValidProjectSubmissionBase(request.resource.data)
+        ) || (
+          isReviewerOrAdmin()
+          && uidNotModified()
+          && areImmutableFieldsUnchanged(['uid', 'projectId', 'repoUrl', 'demoUrl', 'notes', 'milestoneChecks', 'createdAt'])
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'reviewStatus', 'reviewerFeedback', 'reviewedBy', 'reviewedAt'
+          ])
+          && (!('reviewedBy' in request.resource.data) || request.resource.data.reviewedBy == request.auth.uid)
+          && isValidProjectSubmissionBase(request.resource.data)
+        );
+      allow delete: if false;
+    }
+
+    // ===============================================================
+    // Certificates & Public Leaderboard
+    // ===============================================================
+
+    match /certificates/{certId} {
+      allow get: if true;
+      allow list: if isAdmin() || isDocOwner();
+      allow write: if false;
+    }
+
+    match /leaderboard_public/{uid} {
+      allow read: if isOwner(uid) || resource.data.optIn == true;
+      allow write: if false;
+    }
+
+    // ===============================================================
+    // Root Default Deny
+    // ===============================================================
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
