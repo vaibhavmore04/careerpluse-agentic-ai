@@ -1,11 +1,11 @@
 # CareerPluse — Agentic AI & Generative AI Academy
 
-CareerPluse is an interactive course by Heal Bharat Services LLP. The roadmap outlines 30 modules; Modules 01–02 are available now, and Modules 03–30 are marked Coming Soon.
+CareerPluse is an interactive course by Heal Bharat Services LLP. All 30 modules are available and unlock in order. Completing the full course earns exactly 1,000 XP and unlocks the AI Master achievement.
 
 ## Features
 
 - Animated Three.js processor with a reduced-motion fallback, captioned cinematic introduction, and interactive AI agent trace.
-- Nine lessons with study materials, on-demand PDF notes, nine quizzes, and nine browser-based Python labs.
+- Ninety-three lessons with study materials, on-demand PDF notes, quizzes, and browser-based Python labs.
 - AI Workbench with prompt, agent, and retrieval (RAG) simulations.
 - Student dashboard and local browser progress; optional authenticated Firestore practice sync.
 
@@ -20,13 +20,15 @@ npm ci
 npm run dev:purejs
 ```
 
-Open [localhost:5173](http://localhost:5173/). **Do not create an environment file for demo mode.** Without Firebase credentials or a running emulator, the site uses the bundled lessons and stores progress in the current browser. Internet is still needed for YouTube, the browser Python runtime and other CDN-loaded assets. No paid API or model key is needed. PDF notes are generated from lesson content in the browser.
+Open [localhost:5173](http://localhost:5173/). **Do not create an environment file for demo mode.** Without Firebase credentials or a running emulator, the site uses the bundled lessons and stores progress in the current browser. Internet is still needed for the browser Python runtime and other CDN-loaded assets. No paid API or model key is needed. PDF notes are generated from lesson content in the browser.
 
 ```sh
 npm run validate:content
 npm run test:node
 npm run build:purejs
 ```
+
+In the development server, turn on **Preview Mode** from the roadmap to open any published lesson or final assessment. Preview attempts and drafts are not saved or synced. The toggle is not available in production.
 
 The production build writes to `dist/`. The Webpack commands also work on restricted Windows hosts where native Vite tooling may be blocked. For the optional backend only, run `npm --prefix functions ci` followed by `npm --prefix functions run build`. If your Windows application policy blocks the optional backend installer, use `npm --prefix functions ci --ignore-scripts` before building the Functions TypeScript. The frontend demo does not need this step.
 

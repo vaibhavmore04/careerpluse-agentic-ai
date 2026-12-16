@@ -142,7 +142,7 @@ LLMs break text into subword tokens and predict one token at a time inside a fix
     suggestedDuration: '6 minutes 15 seconds',
     productionStatus: 'script_and_storyboard_ready',
     narrationScript:
-      'Real customers rarely send clean typed paragraphs—they share screenshots of errors, scanned bills, and voice notes in Hinglish or Marathi. Multimodal AI lets systems understand and generate across text, images, audio, and video.\n\nImages are often synthesized via Diffusion—gradually sculpting clear pictures out of random noise. Voice assistants combine Speech-to-Text, an LLM brain, and Text-to-Speech. And Vision-Language Models read both visual layout and text inside charts or invoices.',
+      'Real customers rarely send clean typed paragraphs—they share screenshots of errors, scanned bills, and voice notes. Multimodal AI lets systems understand and generate across text, images, audio, and video.\n\nImages are often synthesized via Diffusion—gradually sculpting clear pictures out of random noise. Voice assistants combine Speech-to-Text, an LLM brain, and Text-to-Speech. And Vision-Language Models read both visual layout and text inside charts or invoices.',
     storyboardScenes: [
       {
         sceneNumber: 1,

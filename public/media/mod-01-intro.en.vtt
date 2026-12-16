@@ -1,0 +1,35 @@
+WEBVTT
+
+STYLE
+::cue { color: #f4f8ff; background-color: rgba(11, 16, 32, 0.88); }
+
+00:00:00.140 --> 00:00:03.057 line:88% position:50% align:center
+Welcome to Module One: AI and GenAI Foundations.
+
+00:00:03.227 --> 00:00:05.475 line:88% position:50% align:center
+See how AI, machine learning, and deep learning connect.
+
+00:00:05.940 --> 00:00:09.549 line:88% position:50% align:center
+Use rules for exact checks, classical machine learning for tables,
+
+00:00:09.719 --> 00:00:11.451 line:88% position:50% align:center
+and deep learning for text and vision.
+
+00:00:11.940 --> 00:00:14.665 line:88% position:50% align:center
+Language models predict tokens within a context window.
+
+00:00:14.835 --> 00:00:17.469 line:88% position:50% align:center
+Multimodal AI connects text, images, and audio.
+
+00:00:17.940 --> 00:00:20.513 line:88% position:50% align:center
+From spam filters and face unlock to AI agents,
+
+00:00:20.683 --> 00:00:23.661 line:88% position:50% align:center
+see how systems make decisions, call tools, and check results.
+
+00:00:24.140 --> 00:00:26.692 line:88% position:50% align:center
+Practice in six missions and browser Python labs.
+
+00:00:26.862 --> 00:00:29.665 line:88% position:50% align:center
+Use the Simplicity Ladder to choose the right AI pattern.
+

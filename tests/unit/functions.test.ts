@@ -1,8 +1,14 @@
+import { activityXP, getCourseProgress, isModuleUnlocked } from '@content/modules/courseProgress';
+import { AVAILABLE_ANSWER_KEYS, AVAILABLE_LABS, AVAILABLE_LESSONS } from '@content/modules/available';
+import { FINAL_ANSWER_KEYS, FINAL_QUIZZES } from '@content/modules/finalAssessments';
+import { getLessonPrediction } from '@content/modules/lessonPredictions';
+import { LEARNING_STAGES_META } from '@content/schemas/curriculum';
 import { describe, expect, it } from 'vitest';
 import {
   FunctionError,
   handleAskLessonTutor,
   handleCompleteLessonStage,
+  handleIssueCourseCertificate,
   handleSubmitLabPass,
   handleSubmitQuizAttempt,
   type StoreAdapter,
@@ -11,11 +17,9 @@ import { MOD_01_QUIZZES, MOD_01_ANSWER_KEYS, MOD_01_LABS } from '@content/module
 
 function createMemoryStore(): {
   docs: Map<string, Record<string, unknown>>;
-  collections: Map<string, Array<Record<string, unknown>>>;
   adapter: StoreAdapter;
 } {
   const docs = new Map<string, Record<string, unknown>>();
-  const collections = new Map<string, Array<Record<string, unknown>>>();
 
   // Seed Module 01 quiz & answer key + formative & official labs
   const q1 = MOD_01_QUIZZES['quiz-01-01'];
@@ -32,15 +36,6 @@ function createMemoryStore(): {
     async getDoc(path) {
       const data = docs.get(path);
       return { exists: Boolean(data), data: () => data };
-    },
-    async addDoc(col, data) {
-      const list = collections.get(col) ?? [];
-      list.push(data);
-      collections.set(col, list);
-    },
-    async hasPassedAttempt(col, uid, idField, targetId) {
-      const list = collections.get(col) ?? [];
-      return list.some((row) => row.uid === uid && row[idField] === targetId && row.passed === true);
     },
     async runTransaction(fn) {
       return fn({
@@ -59,11 +54,11 @@ function createMemoryStore(): {
     },
   };
 
-  return { docs, collections, adapter };
+  return { docs, adapter };
 }
 
 describe('Cloud Functions Handlers (In-Memory Store Verification)', () => {
-  it('awards stage XP once, completes 8-stage lesson bonus, and isolates Student A vs B', async () => {
+  it('awards stage XP once, checks mandatory activities, and isolates accounts', async () => {
     const { docs, adapter } = createMemoryStore();
     const stages = [
       'discover',
@@ -76,10 +71,23 @@ describe('Cloud Functions Handlers (In-Memory Store Verification)', () => {
       'reflect',
     ] as const;
 
+    const lab = MOD_01_LABS['lab-01-01'];
+    await handleSubmitLabPass('student-a', {
+      courseId: 'agentic-genai-master', labId: lab.id, lessonId: lab.lessonId, code: 'test',
+      passedTests: lab.publicTests.length, totalTests: lab.publicTests.length,
+    }, adapter);
+    await handleSubmitQuizAttempt('student-a', {
+      courseId: 'agentic-genai-master', quizId: 'quiz-01-01', lessonId: 'les-01-01',
+      answers: { q1: 1, q2: 2, q3: 1, q4: 0, q5: 0 },
+    }, adapter);
+    const project = AVAILABLE_LESSONS[0].stages.apply.find((block) => block.type === 'project_task');
+    docs.set('users/student-a/notes/apply_les-01-01', {
+      content: JSON.stringify({ responseText: 'Apply a deterministic format check first.', checkedCriteria: project?.checklist.slice(0, 1) }),
+    });
     for (const s of stages) {
       await handleCompleteLessonStage(
         'student-a',
-        { courseId: 'agentic-genai-master', moduleId: 'mod-01', lessonId: 'les-01-01', stageKey: s, skillTags: ['ai-foundations'] },
+        { courseId: 'agentic-genai-master', moduleId: 'mod-01', lessonId: 'les-01-01', stageKey: s, predictionChoice: getLessonPrediction('les-01-01')?.correctIndex },
         adapter
       );
     }
@@ -91,7 +99,10 @@ describe('Cloud Functions Handlers (In-Memory Store Verification)', () => {
       adapter
     );
     expect(dup.xpAwarded).toBe(0);
-    expect(dup.xpTotal).toBe(8 * 15 + 100);
+    expect(dup.xpTotal).toBe(
+      stages.reduce((sum, stageKey) => sum + activityXP(`les-01-01:${stageKey}`), 0)
+      + activityXP(lab.id) + activityXP('quiz-01-01')
+    );
     expect(dup.lessonCompleted).toBe(true);
 
     // Student B remains completely isolated at 0 XP
@@ -112,7 +123,8 @@ describe('Cloud Functions Handlers (In-Memory Store Verification)', () => {
     );
     expect(first.score).toBe(80);
     expect(first.passed).toBe(true);
-    expect(first.xpAwarded).toBe(50);
+    expect(first.xpAwarded).toBe(activityXP('quiz-01-01'));
+    expect(first.xpAwarded).toBe(1);
     expect(first.weakTags).toEqual(['ml-mental-models']);
 
     const retry = await handleSubmitQuizAttempt(
@@ -137,7 +149,7 @@ describe('Cloud Functions Handlers (In-Memory Store Verification)', () => {
       adapter
     );
     expect(practice.passed).toBe(true);
-    expect(practice.xpAwarded).toBe(75);
+    expect(practice.xpAwarded).toBe(1);
 
     const dupPractice = await handleSubmitLabPass(
       'student-a',
@@ -157,6 +169,123 @@ describe('Cloud Functions Handlers (In-Memory Store Verification)', () => {
       rejectedCode = (err as FunctionError).code;
     }
     expect(rejectedCode).toBe('failed-precondition');
+  });
+
+  it('blocks a direct Module 02 request and early finals, then unlocks after a genuine final pass', async () => {
+    const { adapter } = createMemoryStore();
+    const courseId = 'agentic-genai-master';
+    const uid = 'student-a';
+    const path = `users/${uid}/progress/${courseId}`;
+    const final = { courseId, quizId: 'final-mod-01', lessonId: 'les-01-06' };
+    const correct = Object.fromEntries(Object.entries(FINAL_ANSWER_KEYS[final.quizId].answers)
+      .map(([id, key]) => [id, key.correctIndex]));
+    const errorCode = async (request: Promise<unknown>) => {
+      try { await request; } catch (error) { return error instanceof FunctionError ? error.code : 'unexpected'; }
+      return 'accepted';
+    };
+    const module2 = { courseId, moduleId: 'mod-02', lessonId: 'les-02-01', stageKey: 'discover' };
+    expect(await errorCode(handleCompleteLessonStage(uid, module2, adapter))).toBe('failed-precondition');
+    expect(await errorCode(handleSubmitQuizAttempt(uid, { ...final, answers: correct }, adapter))).toBe('failed-precondition');
+    for (const lesson of AVAILABLE_LESSONS.filter(({ moduleId }) => moduleId === 'mod-01')) {
+      const { id: lessonId, moduleId } = lesson;
+      const lab = Object.values(AVAILABLE_LABS).find((item) => item.lessonId === lessonId)!;
+      await handleSubmitLabPass(uid, { courseId, labId: lab.id, lessonId, code: 'test', passedTests: lab.publicTests.length, totalTests: lab.publicTests.length }, adapter);
+      const quizId = `quiz-${lessonId.slice(4)}`;
+      const answers = Object.fromEntries(Object.entries(MOD_01_ANSWER_KEYS[quizId].answers)
+        .map(([id, key]) => [id, key.correctIndex]));
+      await handleSubmitQuizAttempt(uid, { courseId, quizId, lessonId, answers }, adapter);
+      const project = lesson.stages.apply.find((block) => block.type === 'project_task');
+      await adapter.runTransaction(async (tx) => {
+        tx.set(`users/${uid}/notes/apply_${lessonId}`, {
+          content: JSON.stringify({ responseText: 'Test a representative input and edge case.', checkedCriteria: project?.checklist.slice(0, 1) }),
+        });
+      });
+      for (const { key: stageKey } of LEARNING_STAGES_META) {
+        await handleCompleteLessonStage(uid, { courseId, moduleId, lessonId, stageKey, predictionChoice: getLessonPrediction(lessonId)?.correctIndex }, adapter);
+      }
+    }
+    const failed = await handleSubmitQuizAttempt(uid, { ...final, answers: { q1: correct.q1, q2: correct.q2, q3: correct.q3 } }, adapter);
+    expect(failed.score).toBe(60);
+    expect(failed.passed).toBe(false);
+    expect(failed.xpAwarded).toBe(0);
+    expect(isModuleUnlocked('mod-02', (await adapter.getDoc(path)).data()!)).toBe(false);
+    const passed = await handleSubmitQuizAttempt(uid, { ...final, answers: correct }, adapter);
+    expect(passed.xpAwarded).toBe(4);
+    expect((await adapter.getDoc(path)).data()?.xpTotal).toBe(20);
+    const repeated = await handleSubmitQuizAttempt(uid, { ...final, answers: correct }, adapter);
+    expect(repeated.xpAwarded).toBe(0);
+    await handleCompleteLessonStage(uid, module2, adapter);
+    expect((await adapter.getDoc(path)).data()?.currentModuleId).toBe('mod-02');
+  });
+
+  it('allocates exactly 1,000 XP across all thirty modules and unlocks each in sequence', async () => {
+    const { adapter } = createMemoryStore();
+    const uid = 'learner';
+    const courseId = 'agentic-genai-master';
+    const path = "users/" + uid + "/progress/" + courseId;
+    const readProgress = async () => (await adapter.getDoc(path)).data() ?? {};
+    const answers = (key: (typeof FINAL_ANSWER_KEYS)[string]) =>
+      Object.fromEntries(Object.entries(key.answers).map(([id, entry]) => [id, entry.correctIndex]));
+
+    const budgets = [20, 25, 30, 35, 40, 50].flatMap((xp) => Array(5).fill(xp) as number[]);
+    let cumulativeXP = 0;
+    for (const [index, budget] of budgets.entries()) {
+      const number = index + 1;
+      cumulativeXP += budget;
+      const moduleId = 'mod-' + String(number).padStart(2, '0');
+      const nextId = 'mod-' + String(number + 1).padStart(2, '0');
+      const finalXP = budget / 5;
+      expect(isModuleUnlocked(moduleId, await readProgress())).toBe(true);
+      expect(isModuleUnlocked(nextId, await readProgress())).toBe(false);
+      for (const lesson of AVAILABLE_LESSONS.filter((item) => item.moduleId === moduleId)) {
+        const lessonId = lesson.id;
+        const suffix = lessonId.slice(4);
+        const labId = "lab-" + suffix;
+        const quizId = "quiz-" + suffix;
+        const totalTests = AVAILABLE_LABS[labId].publicTests.length;
+        await handleSubmitLabPass(uid, { courseId, labId, lessonId, code: 'practice', passedTests: totalTests, totalTests }, adapter);
+        await handleSubmitQuizAttempt(uid, { courseId, quizId, lessonId, answers: answers(AVAILABLE_ANSWER_KEYS[quizId]) }, adapter);
+        const project = lesson.stages.apply.find((block) => block.type === 'project_task');
+        await adapter.runTransaction(async (tx) => {
+          tx.set("users/" + uid + "/notes/apply_" + lessonId, {
+            content: JSON.stringify({ responseText: 'Check the expected result for a representative edge case.', checkedCriteria: project?.checklist.slice(0, 1) }),
+          });
+        });
+        for (const { key: stageKey } of LEARNING_STAGES_META) {
+          await handleCompleteLessonStage(uid, { courseId, moduleId, lessonId, stageKey, predictionChoice: getLessonPrediction(lessonId)?.correctIndex }, adapter);
+        }
+      }
+      const beforeFinal = getCourseProgress(await readProgress());
+      expect(beforeFinal.xp).toBe(cumulativeXP - finalXP);
+      expect(beforeFinal.courseCompleted).toBe(false);
+      expect(isModuleUnlocked(nextId, await readProgress())).toBe(false);
+      const quizId = "final-" + moduleId;
+      const final = { courseId, quizId, lessonId: FINAL_QUIZZES[quizId].lessonId, answers: answers(FINAL_ANSWER_KEYS[quizId]) };
+      expect((await handleSubmitQuizAttempt(uid, final, adapter)).xpAwarded).toBe(finalXP);
+      expect((await handleSubmitQuizAttempt(uid, final, adapter)).xpAwarded).toBe(0);
+      const afterFinal = getCourseProgress(await readProgress());
+      expect(afterFinal.xp).toBe(cumulativeXP);
+      expect(afterFinal.courseCompleted).toBe(number === 30);
+    }
+
+    // Verify server-side certificate issuance & duplicate prevention
+    let earlyCode = '';
+    try {
+      await handleIssueCourseCertificate('incomplete-student', {}, adapter);
+    } catch (err) {
+      earlyCode = (err as FunctionError).code;
+    }
+    expect(earlyCode).toBe('failed-precondition');
+
+    const firstIssue = await handleIssueCourseCertificate(uid, { displayName: 'Ada Lovelace' }, adapter);
+    expect(firstIssue.alreadyIssued).toBe(false);
+    expect(firstIssue.certificate.studentName).toBe('Ada Lovelace');
+    expect(firstIssue.certificate.xpEarned).toBe(1000);
+    expect(firstIssue.certificate.verifiedByFirebase).toBe(true);
+
+    const secondIssue = await handleIssueCourseCertificate(uid, { displayName: 'Ada Lovelace' }, adapter);
+    expect(secondIssue.alreadyIssued).toBe(true);
+    expect(secondIssue.certificate.certId).toBe(firstIssue.certificate.certId);
   });
 
   it('enforces AI Tutor daily quota (20/day) and blocks answer-key requests', async () => {

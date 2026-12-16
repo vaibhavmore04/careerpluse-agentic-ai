@@ -13,14 +13,3 @@ node scripts/render-cinematic-introduction.cjs
 ```
 
 The renderer uses installed Chrome (override with COURSE_CHROME if needed) and stages the MP4 and updated VTT under .mvp-tools. Preview with --preview; publish the staged files only after checking playback. The landing page plays the site MP4 by default. The six existing Module 01 production packages remain scripts and storyboards.
-## Optional YouTube Unlisted mirror
-
-1. In your organization’s YouTube Studio, choose **Create → Upload videos**, select the MP4, set **Visibility → Unlisted**, and publish.
-2. In **Content → video → Details → Show more**, leave **Allow embedding** enabled. In **Subtitles**, add English and upload the included VTT file with timing.
-3. Copy the 11-character video ID. In Firestore console, open `media_catalog/agentic-genai-master` (seed it first) and set the string field `introductionYouTubeId` to that ID. Alternatively set `$env:COURSE_INTRO_YOUTUBE_ID = 'YOUR_VIDEO_ID'` before running the seed. To disable the YouTube option later, delete the field.
-4. Test the signed-out website in a private browser: play the site copy, switch to YouTube, start playback, then switch back. Check the YouTube Studio visibility and captions. Unlisted is not private; anyone with the link can view it.
-
-## External lesson videos
-
-Lessons use official YouTube embed players, not copies of the videos. Verify a publisher title and its embeddable iframe with `https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v=VIDEO_ID&format=json`. On December 9, 2026, all nine lesson IDs returned oEmbed metadata and reached the YouTube iframe player's `PLAYING` state from a local Chrome test. This does not guarantee playback in every region, browser, or deployed domain. Run a playback check on the deployed domain; lesson watch stages retain direct YouTube links and written fallbacks. Module 02 also links directly to the Python documentation for every lesson.
-

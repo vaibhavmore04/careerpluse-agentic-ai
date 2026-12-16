@@ -32,7 +32,7 @@ npm run seed:firestore
 Remove-Item Env:COURSE_FIREBASE_SEED_PROJECT
 ```
 
-Run the seed after the optional upload steps in [Video production](VIDEO_PRODUCTION.md) if you want to seed an Unlisted YouTube ID in the same batch. Hosting/SPA navigation works with embedded course content before seeding, but seed for Firestore-managed content and the media catalog. An older seeded manifest should be refreshed with this command.
+Run the seed to refresh previously seeded Firestore curriculum and the media catalog. The local build also includes the bundled curriculum.
 
 On the hosted site, register two test accounts. For account A, complete a stage, pass a quiz/lab, save a note and set a weekly goal. Refresh or sign into A in a fresh browser and confirm they persist. Sign into B and confirm it cannot see A’s data. Check that Modules 01–02 open, 03–30 say Coming Soon, and the introduction plays with captions.
 

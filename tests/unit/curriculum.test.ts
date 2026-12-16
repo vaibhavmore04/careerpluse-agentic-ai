@@ -15,7 +15,7 @@ import {
   MOD_01_ANSWER_KEYS,
   MOD_01_VIDEO_PACKAGES,
 } from '@content/modules/mod-01';
-import { MOD_02_LESSONS } from '@content/modules/mod-02';
+import { AVAILABLE_LESSONS } from '@content/modules/available';
 import { buildLessonStudyPdfBlob } from '@/lib/pdfGenerator';
 import { formatBeginnerPythonError } from '@/lib/pythonWorker';
 
@@ -26,8 +26,7 @@ describe('Curriculum, Module 01 & Utilities Integrity', () => {
     const modules = parsed.phases.flatMap((p) => p.modules);
     expect(modules).toHaveLength(30);
     expect(modules.map((m) => m.number)).toEqual(Array.from({ length: 30 }, (_, i) => i + 1));
-    expect(modules.slice(0, 2).every((m) => m.contentReadiness === 'complete')).toBe(true);
-    expect(modules.slice(2).every((m) => m.contentReadiness === 'planned')).toBe(true);
+    expect(modules.every((m) => m.contentReadiness === 'complete')).toBe(true);
   });
 
   it('validates all 6 Module 01 lessons cover the 8-stage loop and verified video packages', () => {
@@ -67,7 +66,7 @@ describe('Curriculum, Module 01 & Utilities Integrity', () => {
     const blob = buildLessonStudyPdfBlob(MOD_01_LESSONS[0]);
     expect(blob.type).toBe('application/pdf');
     expect(blob.size).toBeGreaterThan(500);
-    for (const lesson of MOD_02_LESSONS) {
+    for (const lesson of AVAILABLE_LESSONS.slice(1)) {
       const pythonNotes = buildLessonStudyPdfBlob(lesson);
       expect(pythonNotes.type).toBe('application/pdf');
       expect(pythonNotes.size).toBeGreaterThan(500);

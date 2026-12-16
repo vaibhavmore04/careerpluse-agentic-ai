@@ -8,6 +8,7 @@ import {
   Square,
   Terminal,
 } from 'lucide-react';
+import { activityXP } from '@content/modules/courseProgress';
 import { useLabData } from '@/hooks/useCurriculumData';
 import { useLearning } from '@/services/learningStore';
 import { formatBeginnerPythonError, IsolatedPythonRunner } from '@/lib/pythonWorker';
@@ -18,10 +19,9 @@ const MonacoEditor = lazy(() => import('@monaco-editor/react'));
 export function PyodideLabRunner({ labId, lessonId }: { labId: string; lessonId: string }) {
   const { data: labRes } = useLabData(labId);
   const lab = labRes.data;
-  const { backendMode, user, progress, submitLab } = useLearning();
-  const draftKey = backendMode === 'local_browser'
-    ? `cp_lab_draft_${labId}`
-    : user ? `cp_lab_draft_${user.uid}_${labId}` : null;
+  const { backendMode, user, progress, submitLab, previewEnabled } = useLearning();
+  const draftKey = previewEnabled ? null : backendMode === 'firebase_emulator' && user
+    ? `cp_lab_draft_${user.uid}_${labId}` : `cp_lab_draft_${labId}`;
 
   const [code, setCode] = useState(() => {
     const saved = draftKey ? localStorage.getItem(draftKey) : null;
@@ -73,33 +73,38 @@ export function PyodideLabRunner({ labId, lessonId }: { labId: string; lessonId:
     setTestResults([]);
     setStatusMsg('Loading or running Python in an isolated Web Worker…');
 
-    const res = await runnerRef.current.run(code, lab.publicTests, 15000);
-    setOutput(res.stdout || '(No stdout printed)');
-    setTestResults(res.testResults);
+    try {
+      const res = await runnerRef.current.run(code, lab.publicTests, 15000);
+      setOutput(res.stdout || '(No stdout printed)');
+      setTestResults(res.testResults);
 
-    if (!res.ok) {
-      setFriendlyErr(formatBeginnerPythonError(res.error ?? 'Execution failed.'));
-      setStatusMsg(
-        res.timedOut
-          ? 'Python stopped after reaching its load or execution time limit.'
-          : 'Execution error — check explanation below.'
-      );
+      if (!res.ok) {
+        setFriendlyErr(formatBeginnerPythonError(res.error ?? 'Execution failed.'));
+        setStatusMsg(
+          res.timedOut
+            ? 'Python stopped after reaching its load or execution time limit.'
+            : 'Execution error — check explanation below.'
+        );
+        return;
+      }
+
+      const passedCount = res.testResults.filter((r) => r.passed).length;
+      if (passedCount === res.testResults.length) {
+        const submitRes = await submitLab(lab.id, lessonId, code, passedCount, res.testResults.length);
+        setStatusMsg(
+          submitRes.xpAwarded > 0
+            ? `All ${passedCount} tests passed! +${submitRes.xpAwarded} XP recorded (Formative Practice).`
+            : `All ${passedCount} tests passed! ${previewEnabled ? 'Preview result (not saved).' : 'Practice lab saved.'}`
+        );
+      } else {
+        setStatusMsg(`${passedCount}/${res.testResults.length} tests passed. Review failures below.`);
+      }
+    } catch (error) {
+      setStatusMsg('Unable to save the lab result.');
+      setFriendlyErr(error instanceof Error ? error.message : 'Try running the tests again.');
+    } finally {
       setRunning(false);
-      return;
     }
-
-    const passedCount = res.testResults.filter((r) => r.passed).length;
-    if (passedCount === res.testResults.length) {
-      const submitRes = await submitLab(lab.id, lessonId, code, passedCount, res.testResults.length);
-      setStatusMsg(
-        submitRes.xpAwarded > 0
-          ? `All ${passedCount} tests passed! +${submitRes.xpAwarded} XP recorded (Formative Practice).`
-          : `All ${passedCount} tests passed! Practice lab verified.`
-      );
-    } else {
-      setStatusMsg(`${passedCount}/${res.testResults.length} tests passed. Review failures below.`);
-    }
-    setRunning(false);
   };
 
   const handleStop = () => {
@@ -109,20 +114,20 @@ export function PyodideLabRunner({ labId, lessonId }: { labId: string; lessonId:
   };
 
   return (
-    <Card className="p-6 space-y-4 border-violet-500/30">
+    <Card interaction="spotlight" reveal className="p-6 space-y-4 border-violet-500/30">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-2">
             <Terminal className="h-4 w-4 text-violet-500" />
             <h3 className="text-base font-bold text-ink-primary">{lab.title}</h3>
             <Badge variant="cyan">{lab.difficulty.toUpperCase()}</Badge>
-            <Badge variant="default">Formative Practice Lab</Badge>
+            <Badge variant="violet">Coding Challenge</Badge>
           </div>
           <p className="text-xs leading-relaxed text-ink-secondary">{lab.prompt}</p>
         </div>
 
         <div className="flex items-center gap-2">
-          <Badge variant="violet">+{lab.xpReward} XP</Badge>
+          {!previewEnabled && activityXP(lab.id) > 0 && <Badge variant="violet">{activityXP(lab.id)} XP available</Badge>}
           {alreadyPassed && (
             <Badge variant="emerald">
               <CheckCircle2 className="h-3 w-3" />
@@ -173,7 +178,7 @@ export function PyodideLabRunner({ labId, lessonId }: { labId: string; lessonId:
         <div className="flex flex-wrap gap-2">
           <Button size="sm" onClick={handleRunTests} disabled={running}>
             <Play className="h-3.5 w-3.5" />
-            {running ? 'Running in Worker...' : 'Run & Check Tests'}
+            {running ? 'Running Challenge...' : 'Run Challenge Checks'}
           </Button>
           {running && (
             <Button size="sm" variant="secondary" onClick={handleStop}>
@@ -208,7 +213,7 @@ export function PyodideLabRunner({ labId, lessonId }: { labId: string; lessonId:
         </div>
 
         <div className="flex items-center gap-2">
-          <span className="text-[11px] text-ink-muted">Draft auto-saved</span>
+          <span className="text-[11px] text-ink-muted">{previewEnabled ? 'Draft is not saved' : 'Draft auto-saved'}</span>
           {lab.referenceSolution && <Button size="sm" variant="ghost" onClick={() => saveDraft(lab.referenceSolution)}>
             <Sparkles className="h-3.5 w-3.5" />
             Reference Solution
@@ -255,7 +260,7 @@ export function PyodideLabRunner({ labId, lessonId }: { labId: string; lessonId:
             Actual Output (Web Worker Stdout)
           </div>
           <pre className="mt-1.5 font-mono text-xs text-ink-primary whitespace-pre-wrap">
-            {output || 'Click "Run & Check Tests" to execute safely in your browser.'}
+            {output || 'Click "Run Challenge Checks" to execute safely in your browser.'}
           </pre>
         </div>
       </div>

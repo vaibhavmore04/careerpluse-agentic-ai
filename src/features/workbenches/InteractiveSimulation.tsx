@@ -454,9 +454,36 @@ function PatternSelectorSim() {
   );
 }
 
+function DecisionExplorer({ decisions }: { decisions: NonNullable<SimBlock['decisions']> }) {
+  const [step, setStep] = useState(0);
+  const [choice, setChoice] = useState<number>();
+  const { prompt, options, correctIndex, explanation } = decisions[step];
+
+  return (
+    <div className="space-y-3 rounded-xl border border-line bg-surface-subtle p-4">
+      <fieldset className="space-y-2">
+        <legend className="mb-2 text-sm font-bold">{prompt}</legend>
+        {options.map((option, index) => (
+          <Button key={option} type="button" variant={choice === index ? 'primary' : 'secondary'} aria-pressed={choice === index}
+            className="mr-2 h-auto whitespace-normal text-left" onClick={() => setChoice(index)}>
+            {option}
+          </Button>
+        ))}
+      </fieldset>
+      <p role="status" className="text-sm text-ink-secondary">
+        {choice === undefined ? 'Select a decision to see its consequence.' : choice === correctIndex ? explanation : 'That choice does not meet the requirement. Try another option.'}
+      </p>
+      <Button type="button" variant="secondary" disabled={choice !== correctIndex}
+        onClick={() => { setStep((step + 1) % decisions.length); setChoice(undefined); }}>
+        {step === decisions.length - 1 ? 'Replay decisions' : 'Next decision'}
+      </Button>
+    </div>
+  );
+}
+
 export function InteractiveSimulation({ block }: { block: SimBlock }) {
   return (
-    <Card className="p-6 space-y-4 border-cyan-500/30">
+    <Card interaction="spotlight" reveal className="p-6 space-y-4 border-cyan-500/30">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <Cpu className="h-4 w-4 text-cyan-500" />
@@ -472,6 +499,7 @@ export function InteractiveSimulation({ block }: { block: SimBlock }) {
       {block.simulationKind === 'multimodal_pipeline_explorer' && <MultimodalPipelineSim />}
       {block.simulationKind === 'agent_loop_stepper' && <AgentLoopStepperSim />}
       {block.simulationKind === 'pattern_selector_matrix' && <PatternSelectorSim />}
+      {block.simulationKind === 'decision_explorer' && block.decisions && block.decisions.length > 0 && <DecisionExplorer decisions={block.decisions} />}
     </Card>
   );
 }

@@ -17,12 +17,6 @@ interface Unit {
   questions: Question[];
 }
 
-const videos = [
-  { id: 'rfscVS0vtbw', title: 'Learn Python - Full Course for Beginners [Tutorial]', publisher: 'freeCodeCamp.org', topic: 'Lists, dictionaries and functions' },
-  { id: 't5Bo1Je9EmE', title: 'Python Asynchronous Programming - AsyncIO & Async/Await', publisher: 'Tech With Tim', topic: 'Coroutines, await and concurrent work' },
-  { id: 'tb8gHvYlCFs', title: 'Python Requests Tutorial: Request Web Pages, Download Images, POST Data, Read JSON, and More', publisher: 'Corey Schafer', topic: 'HTTP status codes, JSON and request timeouts' },
-];
-
 const units: Unit[] = [
   {
     title: 'Python Fundamentals for AI Engineers',
@@ -30,7 +24,7 @@ const units: Unit[] = [
     concept: 'Structured record',
     definition: 'A dictionary groups named fields for one item; a list keeps records in order.',
     example: 'A support ticket has a category, message and priority.',
-    study: 'Use a list for multiple tickets and a dictionary for each ticket. A function makes validation repeatable. Use .get() when missing fields are acceptable, then branch explicitly on the result. Normalize strings with strip() and lower() before comparison, not after. Keep the original records unchanged so other pipeline stages can still use them.',
+    study: "Use dictionaries for named fields and lists for ordered records. Read optional fields with .get(), normalize text with strip() and lower(), and leave the original records unchanged.",
     mistake: 'Comparing a raw label with a canonical label.',
     fix: 'Normalize whitespace and case, and decide how empty or missing values should behave.',
     task: 'Count valid records matching a category without mutating the input.',
@@ -38,7 +32,7 @@ const units: Unit[] = [
     solution: 'def count_category(records, category):\n    target = category.strip().lower()\n    if not target:\n        return 0\n    return sum(1 for r in records if isinstance(r.get("category"), str) and r["category"].strip().lower() == target)\n\nprint(count_category([{"category": " Billing "}, {}], "billing"))',
     tests: ['assert count_category([{"category": " Billing "}, {}], "billing") == 1', 'assert count_category([{"category": None}, {"category": "BILLING"}], " Billing ") == 1', 'assert count_category([{"category": " "}], "") == 0'],
     questions: [
-      ['Which type represents named fields on a single ticket?', ['List', 'Dictionary', 'Integer'], 1, 'A dictionary maps field names to values.'],
+      ['A support ticket has named fields for category and priority. Which Python type represents that record?', ['List', 'Dictionary', 'Integer'], 1, 'A dictionary maps field names to values.'],
       ['What avoids a KeyError for a missing optional field?', ['record.get("category")', 'record["category"]', 'len(record)'], 0, '.get() returns None by default when the key is missing.'],
       ['Which operation removes outside whitespace?', ['lower()', 'splitlines()', 'strip()'], 2, 'strip() removes leading and trailing whitespace.'],
       ['Why not normalize records in place here?', ['Python forbids changes to dictionaries', 'Other stages may need the original values', 'It makes strings immutable'], 1, 'A pure count leaves data available for other operations.'],
@@ -51,7 +45,7 @@ const units: Unit[] = [
     concept: 'Asynchronous I/O',
     definition: 'An async function can suspend at await while an I/O operation is pending; unrelated tasks can then run.',
     example: 'A support assistant can wait on two independent catalog lookups without blocking the interface.',
-    study: 'Encapsulate configuration in an object and expose a small method interface. Calling async def creates a coroutine; await obtains its result. asyncio.gather schedules independent calls and returns results in input order. Await dependent calls in sequence. Async does not make CPU-bound computation faster, and sessions should be closed when a real client is finished.',
+    study: "Calling an async function creates a coroutine. Await it for a result. Use asyncio.gather for independent I/O and ordered awaits for dependent work. Test with a fake client.",
     mistake: 'Treating a coroutine object as the final data.',
     fix: 'Await the coroutine inside an async function; use a fake client to test behavior without network access.',
     task: 'Implement an async batch lookup using a supplied test client. Preserve ordering and handle an empty batch.',
@@ -60,7 +54,7 @@ const units: Unit[] = [
     tests: ['assert await lookup_all(Catalog(), ["a", "b"]) == ["A", "B"]', 'assert await lookup_all(Catalog(), []) == []', 'class Fake:\n    async def lookup(self, item):\n        await asyncio.sleep(0)\n        return item + 1\nassert await lookup_all(Fake(), [4, 1, 4]) == [5, 2, 5]'],
     questions: [
       ['What does calling an async function return before awaiting it?', ['A coroutine', 'A thread', 'The final value'], 0, 'The coroutine must be awaited or scheduled to run.'],
-      ['When is gather appropriate?', ['The second call needs the first result', 'The calls are independent', 'CPU-bound math needs more cores'], 1, 'Independent I/O can overlap.'],
+      ['Your app needs two catalog lookups. When can you use gather to start both together?', ['The second call needs the first result', 'The calls are independent', 'CPU-bound math needs more cores'], 1, 'Independent I/O can overlap.'],
       ['How does gather order its results?', ['Input order', 'Completion order', 'Alphabetical order'], 0, 'Output positions correspond to input awaitables.'],
       ['Why pass in a client?', ['It makes every class static', 'It prevents async work', 'Tests can substitute a predictable fake'], 2, 'Dependency injection lets testing avoid external services.'],
       ['What should you use for a dependent second request?', ['Two ordered awaits', 'A fixed sleep', 'Ignore the first response'], 0, 'Await the first result before constructing the dependent request.'],
@@ -72,7 +66,7 @@ const units: Unit[] = [
     concept: 'Validation boundary',
     definition: 'A validation boundary translates untrusted input into known internal types or rejects it cleanly.',
     example: 'Convert a successful JSON response into cleaned labels before passing it to a model.',
-    study: 'An HTTP client should set a timeout, inspect the status and only then consume JSON. In production HTTPX provides an async client and Pydantic can validate model schemas; this lab uses the standard library to make each check visible. Reject malformed input and skip invalid rows individually. Retry transient outages only when the request can safely be repeated, and never log credentials.',
+    study: "Set a timeout, check the HTTP status, then parse JSON and validate its shape. Skip invalid rows. Retry temporary failures only when the operation can safely be repeated.",
     mistake: 'Assuming that successful HTTP status guarantees the expected data shape.',
     fix: 'Check the status, parse JSON and validate the top-level and row types separately.',
     task: 'Take a fixture status and JSON body, then extract non-empty labels. No network calls.',
@@ -81,7 +75,7 @@ const units: Unit[] = [
     tests: ['assert load_labels(200, \'[{"label":" urgent "}, {}, 4, {"label":null}]\') == ["urgent"]', 'assert load_labels(503, \'[{"label":"ignore"}]\') == []', 'assert load_labels(200, "not JSON") == []\nassert load_labels(200, "{}") == []'],
     questions: [
       ['What should be checked before using an API response body?', ['Filename', 'HTTP status', 'Length of URL'], 1, 'Status distinguishes success from HTTP-level failure.'],
-      ['Does HTTP 200 establish that the body meets your schema?', ['Yes', 'Only with GET', 'No'], 2, 'Status and shape are independent checks.'],
+      ['A ticket service returns HTTP 200 but sends a JSON object instead of a list. Does the status alone prove the body is valid?', ['Yes', 'Only with GET', 'No'], 2, 'Status and shape are independent checks.'],
       ['Why set a timeout?', ['To bound the wait', 'To encrypt the payload', 'To retry all requests'], 0, 'A timeout prevents an unbounded wait.'],
       ['Which response is a candidate for a bounded retry of a safe GET?', ['A permanent 404', 'A temporary 503', 'A schema mismatch in a 200 response'], 1, '503 can represent a transient service outage.'],
       ['What should be excluded from debugging logs?', ['A status code', 'A request correlation ID', 'Authorization tokens'], 2, 'Tokens give access to protected services.'],
@@ -139,12 +133,6 @@ export const MOD_02_LESSONS: Lesson[] = units.map((unit, index) => {
     stages: {
       discover: [{ id: 'scenario', type: 'text', markdown: unit.example }],
       watch: [{
-        id: 'video', type: 'video', title: videos[index].title, provenance: 'curated_external',
-        provider: 'youtube', youtubeId: videos[index].id, sourceOrg: videos[index].publisher,
-        sourceUrl: `https://www.youtube.com/watch?v=${videos[index].id}`,
-        durationLabel: 'Supplemental tutorial', summary: `Focus on: ${videos[index].topic}.`,
-        keyTopics: [{ label: 'Focus topic', description: videos[index].topic }],
-      }, {
         id: 'reading', type: 'external_reference', items: [{
           title: ['Data Structures', 'Coroutines and Tasks', 'JSON encoder and decoder'][index],
           org: 'Python Software Foundation',

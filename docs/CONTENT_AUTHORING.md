@@ -14,5 +14,5 @@ All curriculum content is validated against Zod schemas in `content/schemas/curr
 
 ## Pedagogical Standard (Beginner-First)
 - Explain every term in simple words (`What is it? -> Simple definition -> Why needed -> Everyday example -> How it works -> Visual -> Terminology -> Practical example -> Real-world app -> Common mistakes -> Key takeaways`).
-- Provide accurate Hinglish & मराठी intuition blocks where helpful.
+- Write explanations, demonstrations, and feedback in English.
 - Never inflate module/lab completion counts using placeholder files.

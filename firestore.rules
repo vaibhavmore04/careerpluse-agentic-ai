@@ -182,7 +182,7 @@ service cloud.firestore {
     }
 
     function isValidUser(data) {
-      return hasOnlyAllowedFields(['displayName', 'email', 'role', 'preferredAssistLang', 'createdAt', 'lastActiveAt'])
+      return hasOnlyAllowedFields(['displayName', 'email', 'role', 'preferredAssistLang', 'createdAt', 'lastActiveAt', 'timeZone'])
         && hasRequiredFields(['displayName', 'email', 'role', 'preferredAssistLang', 'createdAt', 'lastActiveAt'])
         && data.displayName is string
         && data.displayName.size() >= 1
@@ -194,7 +194,9 @@ service cloud.firestore {
         && data.role in ['student', 'reviewer', 'admin']
         && data.preferredAssistLang in ['en', 'hinglish', 'mr']
         && data.createdAt is timestamp
-        && data.lastActiveAt is timestamp;
+        && data.lastActiveAt is timestamp
+        && (!('timeZone' in data) || (data.timeZone is string
+          && data.timeZone.size() <= 100 && data.timeZone.matches('^[A-Za-z][A-Za-z0-9_+/-]*$')));
     }
 
     function isValidEnrollment(data) {
@@ -351,7 +353,7 @@ service cloud.firestore {
         && isValidUser(request.resource.data)
         && areImmutableFieldsUnchanged(['email', 'role', 'createdAt'])
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-          'displayName', 'preferredAssistLang', 'lastActiveAt'
+          'displayName', 'preferredAssistLang', 'lastActiveAt', 'timeZone'
         ]);
       allow delete: if false;
 
@@ -376,11 +378,27 @@ service cloud.firestore {
         allow get: if isOwner(uid);
         allow create, update: if isOwner(uid)
           && courseId == 'agentic-genai-master'
+          && (!('xpTotal' in request.resource.data)
+            || (request.resource.data.xpTotal is int
+              && request.resource.data.xpTotal >= 0
+              && request.resource.data.xpTotal <= 1000))
           && request.resource.data.keys().hasOnly([
             'currentModuleId', 'currentLessonId', 'completedLessonIds', 'stageProgressMap',
-            'passedQuizIds', 'passedLabIds', 'weakSkillTags', 'weeklyGoalLessons', 'xpTotal',
-            'level', 'streakDays', 'lastActiveDate', 'earnedBadges', 'skillScores', 'activityHistory'
-          ]);
+            'appliedLessonIds', 'passedQuizIds', 'passedLabIds', 'weakSkillTags', 'weeklyGoalLessons', 'xpTotal',
+            'level', 'streakDays', 'lastActiveDate', 'earnedBadges', 'skillScores', 'activityHistory',
+            'activityDays', 'activityBuckets', 'lastActivityAt', 'streakTimeZone', 'certificate'
+          ])
+          && (!('activityDays' in request.resource.data) || isValidList(request.resource.data.activityDays, 28))
+          && (!('activityBuckets' in request.resource.data) || isValidList(request.resource.data.activityBuckets, 2881))
+          && (!('certificate' in request.resource.data) || (
+            request.resource.data.certificate is map
+            && request.resource.data.certificate.uid == uid
+            && request.resource.data.certificate.courseId == courseId
+            && request.resource.data.certificate.verifiedByFirebase == false
+            && request.resource.data.certificate.modulesCompleted == 30
+            && request.resource.data.certificate.xpEarned == 1000
+            && request.resource.data.xpTotal == 1000
+          ));
       }
 
       match /notes/{noteId} {

@@ -1,3 +1,4 @@
+import { FINAL_QUIZZES, FINAL_ANSWER_KEYS } from '../modules/finalAssessments';
 /**
  * Seeds the local Firebase Firestore Emulator with:
  * - Course record & 6-phase / 30-module manifest
@@ -65,11 +66,11 @@ async function main(): Promise<void> {
     batch.set(db.doc(`lab_solutions_private/${lab.id}`), { referenceSolution });
   }
 
-  for (const quiz of Object.values(AVAILABLE_QUIZZES)) {
+  for (const quiz of Object.values({ ...AVAILABLE_QUIZZES, ...FINAL_QUIZZES })) {
     batch.set(db.doc(`quizzes/${quiz.id}`), { ...quiz, status: 'published' });
   }
 
-  for (const key of Object.values(AVAILABLE_ANSWER_KEYS)) {
+  for (const key of Object.values({ ...AVAILABLE_ANSWER_KEYS, ...FINAL_ANSWER_KEYS })) {
     batch.set(db.doc(`quiz_answer_keys/${key.quizId}`), key);
   }
 
@@ -78,16 +79,11 @@ async function main(): Promise<void> {
   }
 
   const catalogRef = db.doc(`media_catalog/${COURSE_MEDIA_CATALOG.courseId}`);
-  const youtubeId = process.env.COURSE_INTRO_YOUTUBE_ID;
-  if (youtubeId && !/^[A-Za-z0-9_-]{11}$/.test(youtubeId)) throw new Error('Expected an 11-character YouTube video ID.');
-  batch.set(catalogRef, {
-    ...COURSE_MEDIA_CATALOG,
-    ...(youtubeId ? { introductionYouTubeId: youtubeId } : {}),
-  }, { merge: true });
+  batch.set(catalogRef, COURSE_MEDIA_CATALOG);
 
   await batch.commit();
   console.log(
-    `Seeded Firestore: 1 course, 1 manifest (6 phases), 30 modules, ${AVAILABLE_LESSONS.length} lessons, ${Object.keys(AVAILABLE_LABS).length} labs + private solutions, ${Object.keys(AVAILABLE_QUIZZES).length} quizzes + protected answer keys, ${Object.keys(AVAILABLE_VIDEO_PACKAGES).length} video packages, 1 media catalog.`
+    `Seeded Firestore: 1 course, 1 manifest (6 phases), 30 modules, ${AVAILABLE_LESSONS.length} lessons, ${Object.keys(AVAILABLE_LABS).length} labs + private solutions, ${Object.keys({ ...AVAILABLE_QUIZZES, ...FINAL_QUIZZES }).length} quizzes + protected answer keys, ${Object.keys(AVAILABLE_VIDEO_PACKAGES).length} video packages, 1 media catalog.`
   );
 }
 

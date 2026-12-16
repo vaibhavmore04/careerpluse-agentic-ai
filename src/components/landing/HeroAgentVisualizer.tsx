@@ -1,154 +1,187 @@
-import { useState } from 'react';
-import { Bot, Brain, Database, Play, RotateCcw, Wrench } from 'lucide-react';
-import { Badge, Button, Card, cn } from '@/components/ui/Primitives';
+import { useEffect, useState } from 'react';
+import { Brain, Check, Cpu, Database, Layers, Rocket, RotateCcw, Wrench } from 'lucide-react';
+import { Button, Card, cn } from '@/components/ui/Primitives';
+import './agentAssemblyLab.css';
 
-interface ArchNode {
-  id: 'llm' | 'rag' | 'tools' | 'memory' | 'agent';
-  title: string;
-  role: string;
-  icon: typeof Brain;
-  summary: string;
-  sampleStep: string;
-}
-
-const NODES: ArchNode[] = [
-  {
-    id: 'llm',
-    title: 'LLM Reasoning Core',
-    role: 'Brain',
+const COMPONENTS = {
+  llm: {
+    name: 'LLM',
     icon: Brain,
-    summary: 'Understands user goals, generates language, and decides which step or tool comes next.',
-    sampleStep: 'Thought: "The user asked for current leave rules and balance. First retrieve policy via RAG."',
+    description: 'Interprets the request and decides what information and actions the agent needs.',
+    trace: 'Identified two tasks: retrieve the leave policy and check the employee’s balance.',
   },
-  {
-    id: 'rag',
-    title: 'RAG Knowledge Base',
-    role: 'Grounded Facts',
+  rag: {
+    name: 'RAG',
     icon: Database,
-    summary: 'Searches private documents and vector stores so answers stay grounded with citations.',
-    sampleStep: 'Retrieved: "Leave Policy v2.4 — Full-time interns receive 12 wellness days/year."',
+    description: 'Retrieval-augmented generation supplies relevant excerpts from trusted documents.',
+    trace: 'Retrieved Leave Policy v2.4: eligible employees receive 12 wellness days each year.',
   },
-  {
-    id: 'tools',
-    title: 'Tool Execution',
-    role: 'Actions & APIs',
+  memory: {
+    name: 'Memory',
+    icon: Layers,
+    description: 'Keeps track of conversation context and intermediate results across steps.',
+    trace: 'Recovered the demo employee ID from the session and saved the policy excerpt.',
+  },
+  tools: {
+    name: 'Tools',
     icon: Wrench,
-    summary: 'Safely invokes external functions (databases, calendars, calculators, web search).',
-    sampleStep: 'Tool Call: `get_leave_balance(emp_id="CP-104")` -> `{ "remaining_days": 8 }`',
+    description: 'Lets the agent call approved APIs or functions to look up data and take action.',
+    trace: 'Called the simulated leave-balance tool. Result: 8 days remaining.',
   },
-  {
-    id: 'memory',
-    title: 'Memory & State',
-    role: 'Context Log',
-    icon: Bot,
-    summary: 'Tracks prior messages, tool observations, and step limits so the agent learns from feedback.',
-    sampleStep: 'State Updated: 2/5 steps used. Ready to compose final verified answer.',
-  },
-  {
-    id: 'agent',
-    title: 'Agent Loop Output',
-    role: 'Verified Reply',
-    icon: Bot,
-    summary: 'Combines retrieved policy + live tool data into an accurate, cited response.',
-    sampleStep: 'Answer: "You have 8 of 12 annual wellness days remaining (per Leave Policy v2.4)."',
-  },
+} as const;
+
+type ComponentId = keyof typeof COMPONENTS;
+const COMPONENT_IDS: ComponentId[] = ['llm', 'rag', 'memory', 'tools'];
+const TRACE = [
+  ...COMPONENT_IDS.map((id) => ({ id, label: COMPONENTS[id].name, text: COMPONENTS[id].trace })),
+  { id: null, label: 'Agent response', text: 'You have 8 of 12 wellness days remaining this year, based on Leave Policy v2.4 and your current balance.' },
 ];
+const COMPONENT_TRANSFER = 'application/x-careerpluse-agent-component';
 
 export function HeroAgentVisualizer() {
-  const [selectedId, setSelectedId] = useState<ArchNode['id']>('llm');
-  const [traceStep, setTraceStep] = useState<number>(0);
+  const [selected, setSelected] = useState<ComponentId>('llm');
+  const [connected, setConnected] = useState<ComponentId[]>([]);
+  const [dragging, setDragging] = useState(false);
+  const [step, setStep] = useState(0);
 
-  const activeNode = NODES.find((n) => n.id === selectedId) ?? NODES[0];
+  const readiness = connected.length / COMPONENT_IDS.length * 100;
+  const running = step > 0 && step < TRACE.length;
+  const launched = step === TRACE.length;
+  const activeId = running ? TRACE[step - 1].id : null;
+  const selectedComponent = COMPONENTS[selected];
 
-  const handleStep = () => {
-    const next = (traceStep + 1) % NODES.length;
-    setTraceStep(next);
-    setSelectedId(NODES[next].id);
-  };
+  useEffect(() => {
+    if (!running) return;
+    const timer = window.setTimeout(() => setStep(step + 1), 850);
+    return () => window.clearTimeout(timer);
+  }, [running, step]);
+
+  function connect(id: ComponentId) {
+    setSelected(id);
+    if (!running) {
+      setConnected((current) => current.includes(id) ? current : [...current, id]);
+    }
+  }
+
+  function reset() {
+    setSelected('llm');
+    setConnected([]);
+    setDragging(false);
+    setStep(0);
+  }
 
   return (
-    <Card className="p-5 sm:p-6 border-line-strong">
-      <div className="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-line">
+    <Card className="space-y-5 border-line-strong p-4 sm:p-6">
+      <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <div className="text-xs font-bold uppercase tracking-wider text-violet-600 dark:text-violet-300">
-            Interactive Architecture Preview
-          </div>
-          <h2 className="mt-0.5 text-base font-extrabold text-ink-primary">
-            How a Modern AI Agent Works
-          </h2>
+          <h2 id="agent-assembly-title" className="text-xl font-extrabold text-ink-primary sm:text-2xl">AI Agent Assembly Lab</h2>
+          <p className="mt-1 text-sm text-ink-secondary">Drag each component onto the core, or select it and choose Connect.</p>
         </div>
-        <div className="flex items-center gap-2">
-          <Button size="sm" variant="secondary" onClick={handleStep}>
-            <Play className="h-3.5 w-3.5" />
-            Step Trace ({traceStep + 1}/5)
-          </Button>
+        <Button type="button" size="sm" variant="ghost" onClick={reset}>
+          <RotateCcw className="h-4 w-4" aria-hidden="true" /> Reset lab
+        </Button>
+      </header>
+
+      <div className="grid gap-4 sm:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <div className="assembly-board" data-launched={launched}>
+          {COMPONENT_IDS.map((id) => {
+            const { icon: Icon, name } = COMPONENTS[id];
+            const installed = connected.includes(id);
+            return (
+              <div key={id} className={`assembly-slot assembly-slot--${id}`} data-connected={installed} data-active={activeId === id}>
+                <span className="assembly-path" aria-hidden="true" />
+                <button
+                  type="button"
+                  draggable={!installed && !running}
+                  aria-pressed={selected === id}
+                  aria-label={installed ? `${name}, connected` : name}
+                  className={cn('assembly-part', selected === id && 'assembly-part--selected')}
+                  onClick={() => setSelected(id)}
+                  onDragStart={(event) => {
+                    event.dataTransfer.setData(COMPONENT_TRANSFER, id);
+                    event.dataTransfer.effectAllowed = 'copy';
+                    setSelected(id);
+                    setDragging(true);
+                  }}
+                  onDragEnd={() => setDragging(false)}
+                >
+                  <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  {name}
+                  {installed && <Check className="h-3.5 w-3.5 shrink-0 text-emerald-300" aria-hidden="true" />}
+                </button>
+              </div>
+            );
+          })}
+
           <button
             type="button"
-            aria-label="Reset trace"
-            onClick={() => {
-              setTraceStep(0);
-              setSelectedId('llm');
+            className="assembly-core"
+            data-target={dragging}
+            disabled={running || connected.includes(selected)}
+            aria-label={connected.includes(selected) ? 'AI core' : `Connect ${selectedComponent.name} to AI core`}
+            onClick={() => connect(selected)}
+            onDragOver={(event) => {
+              if (!running && event.dataTransfer.types.includes(COMPONENT_TRANSFER)) {
+                event.preventDefault();
+                event.dataTransfer.dropEffect = 'copy';
+              }
             }}
-            className="rounded-lg border border-line p-1.5 text-ink-muted hover:text-ink-primary"
+            onDrop={(event) => {
+              event.preventDefault();
+              const id = COMPONENT_IDS.find((part) => part === event.dataTransfer.getData(COMPONENT_TRANSFER));
+              if (id) connect(id);
+              setDragging(false);
+            }}
           >
-            <RotateCcw className="h-3.5 w-3.5" />
+            <span className="assembly-cube" aria-hidden="true">
+              <span className="assembly-cube-front"><Cpu className="h-7 w-7" /></span>
+              <span className="assembly-cube-top" />
+              <span className="assembly-cube-right" />
+            </span>
           </button>
         </div>
-      </div>
 
-      {/* Interactive Node Graph */}
-      <div className="mt-4 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
-        {NODES.map((node, index) => {
-          const Icon = node.icon;
-          const isSelected = node.id === selectedId;
-          return (
-            <button
-              key={node.id}
-              type="button"
-              onClick={() => {
-                setSelectedId(node.id);
-                setTraceStep(index);
-              }}
-              className={cn(
-                'flex items-start gap-3 rounded-xl border p-3 text-left transition-all',
-                index === 4 ? 'sm:col-span-2 lg:col-span-2' : '',
-                isSelected
-                  ? 'border-violet-500 bg-violet-500/10'
-                  : 'border-line bg-surface-subtle/60 hover:border-line-strong'
-              )}
-            >
-              <div
-                className={cn(
-                  'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg',
-                  isSelected ? 'bg-violet-600 text-white' : 'bg-surface-card text-ink-secondary border border-line'
-                )}
-              >
-                <Icon className="h-4 w-4" />
-              </div>
-              <div className="min-w-0">
-                <div className="flex items-center gap-2">
-                  <span className="text-xs font-bold text-ink-primary">{node.title}</span>
-                  <span className="text-[10px] font-semibold text-ink-muted">{node.role}</span>
-                </div>
-                <p className="mt-0.5 text-[11px] leading-snug text-ink-secondary">
-                  {node.summary}
-                </p>
-              </div>
-            </button>
-          );
-        })}
-      </div>
-
-      {/* Trace Inspector */}
-      <div className="mt-4 rounded-xl border border-cyan-500/30 bg-surface-base p-3.5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <Badge variant="cyan">Live Trace Step: {activeNode.title}</Badge>
-          <span className="text-[11px] font-medium text-ink-muted">Illustrative Demo</span>
+        <div className="flex flex-col gap-4 rounded-xl border border-line bg-surface-subtle/60 p-4">
+          <div>
+            <div className="mb-2 flex justify-between gap-2 text-sm font-bold">
+              <label htmlFor="agent-readiness">Agent readiness</label>
+              <span>{readiness}%</span>
+            </div>
+            <progress id="agent-readiness" className="assembly-readiness" max={100} value={readiness} />
+            <p className="mt-1 text-xs text-ink-secondary" role="status">{connected.length} of 4 components connected</p>
+          </div>
+          <div className="border-t border-line pt-3">
+            <h3 className="font-bold">{selectedComponent.name}</h3>
+            <p className="mt-1 text-sm leading-relaxed text-ink-secondary">{selectedComponent.description}</p>
+            <Button className="mt-3" type="button" size="sm" variant="secondary" disabled={running || connected.includes(selected)} onClick={() => connect(selected)}>
+              {connected.includes(selected) ? `${selectedComponent.name} connected` : `Connect ${selectedComponent.name}`}
+            </Button>
+          </div>
+          <Button className="mt-auto" type="button" disabled={readiness !== 100 || running} onClick={() => setStep(1)}>
+            <Rocket className="h-4 w-4" aria-hidden="true" />
+            {running ? 'Running simulation…' : launched ? 'Run again' : 'Launch agent'}
+          </Button>
         </div>
-        <p className="mt-2 font-mono text-xs leading-relaxed text-ink-primary">
-          {activeNode.sampleStep}
-        </p>
       </div>
+
+      <section className="rounded-xl border border-line bg-surface-base p-4" aria-labelledby="agent-simulation-title">
+        <h3 id="agent-simulation-title" className="text-sm font-bold">Simulated execution</h3>
+        <p className="mt-1 text-sm text-ink-secondary">Demo request: “How many wellness days do I have left?”</p>
+        {step > 0 && (
+          <ol className="mt-3 space-y-2 border-l-2 border-cyan-500/40 pl-4 text-sm" aria-label="Execution trace">
+            {TRACE.slice(0, step).map(({ label, text }) => (
+              <li key={label}><strong>{label}:</strong> <span className="text-ink-secondary">{text}</span></li>
+            ))}
+          </ol>
+        )}
+        <div role="status">
+          {launched && (
+            <p className="assembly-success mt-4 flex items-center gap-2 rounded-lg border border-emerald-500/40 bg-emerald-500/10 p-3 text-sm font-bold text-emerald-800 dark:text-emerald-300">
+              <Rocket className="h-4 w-4 shrink-0" aria-hidden="true" /> Mission complete — your agent launched successfully.
+            </p>
+          )}
+        </div>
+      </section>
     </Card>
   );
 }

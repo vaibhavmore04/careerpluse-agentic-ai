@@ -109,6 +109,8 @@ require(${JSON.stringify(path.join(root, 'tests/unit/ui.test.tsx'))});
 require(${JSON.stringify(path.join(root, 'tests/unit/simulation.test.tsx'))});
 require(${JSON.stringify(path.join(root, 'tests/unit/roadmap.test.tsx'))});
 require(${JSON.stringify(path.join(root, 'tests/unit/lessonWorkspace.test.tsx'))});
+require(${JSON.stringify(path.join(root, 'tests/unit/gamification.test.tsx'))});
+require(${JSON.stringify(path.join(root, 'tests/unit/simulatedTutor.test.ts'))});
 `;
 
   writeFileSync(path.join(tmpDir, 'bootstrap.cjs'), bootstrapCode);

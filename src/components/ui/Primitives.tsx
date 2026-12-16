@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { clsx, type ClassValue } from 'clsx';
 import { twMerge } from 'tailwind-merge';
+import { usePointerMotion, useScrollReveal } from './PremiumMotion';
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
@@ -9,14 +10,24 @@ export function cn(...inputs: ClassValue[]) {
 export function Card({
   children,
   className,
+  interaction,
+  reveal = false,
 }: {
   children: ReactNode;
   className?: string;
+  interaction?: 'spotlight' | 'tilt';
+  reveal?: boolean;
 }) {
+  const pointer = usePointerMotion(Boolean(interaction));
+  const ref = useScrollReveal(reveal);
   return (
     <div
+      ref={ref}
+      data-motion-surface={interaction}
+      {...pointer}
       className={cn(
         'theme-card rounded-2xl border border-line bg-surface-card text-ink-primary shadow-sm',
+        interaction && 'premium-surface',
         className
       )}
     >
@@ -29,11 +40,13 @@ export function Badge({
   children,
   variant = 'default',
   className,
+  shine = false,
   ...props
 }: React.HTMLAttributes<HTMLSpanElement> & {
   children: ReactNode;
   variant?: 'default' | 'violet' | 'blue' | 'cyan' | 'emerald' | 'amber' | 'rose';
   className?: string;
+  shine?: boolean;
 }) {
   const variants: Record<string, string> = {
     default: 'bg-surface-subtle text-ink-secondary border-line',
@@ -50,6 +63,7 @@ export function Badge({
       className={cn(
         'inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-xs font-semibold',
         variants[variant],
+        shine && 'premium-shine',
         className
       )}
       {...props}
@@ -64,11 +78,14 @@ export function Button({
   variant = 'primary',
   size = 'md',
   className,
+  magnetic = false,
   ...props
 }: React.ButtonHTMLAttributes<HTMLButtonElement> & {
   variant?: 'primary' | 'secondary' | 'ghost' | 'emerald';
   size?: 'sm' | 'md' | 'lg';
+  magnetic?: boolean;
 }) {
+  const pointer = usePointerMotion(magnetic && !props.disabled);
   const variants = {
     primary:
       'theme-primary text-white',
@@ -89,11 +106,14 @@ export function Button({
         'inline-flex items-center justify-center gap-2 font-semibold transition-all disabled:cursor-not-allowed disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-violet-500/60',
         variants[variant],
         sizes[size],
+        magnetic && 'premium-magnetic',
         className
       )}
       {...props}
+      data-motion-surface={magnetic ? 'magnet' : undefined}
+      {...pointer}
     >
-      {children}
+      {magnetic ? <span className="premium-magnetic-content">{children}</span> : children}
     </button>
   );
 }

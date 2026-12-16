@@ -62,34 +62,9 @@ export const LESSONS_PART_2: Lesson[] = [
           title: 'When Users Send Screenshots and Voice Notes',
           markdown:
             'Think about how people actually ask for help on WhatsApp or support desks: they take a photo of a broken device screen, snap a bill, or send a 6-second voice note.\n\n**Multimodal AI** equips your applications to see, hear, speak, and reason across formats.',
-          bilingualNote: {
-            hinglish:
-              'Users hamesha clean text type nahi karte—kabhi screenshot bhejte hain, kabhi scanned bill, kabhi voice note. Multimodal AI text, image, audio aur video sab par kaam karta hai.',
-            marathi:
-              'वापरकर्ते नेहमीच मजकूर टाइप करत नाहीत—ते स्क्रीनशॉट, बिल फोटो किंवा ऑडिओ मेसेज पाठवतात. Multimodal AI या सर्व प्रकारांवर काम करू शकते.',
-          },
         },
       ],
-      watch: [
-        {
-          id: 'b-01-04-vid',
-          type: 'video',
-          title: 'Gemini AI MultiModal Model Course',
-          provenance: 'curated_external',
-          provider: 'youtube',
-          youtubeId: 'vXjOywyMBN8',
-          sourceOrg: 'freeCodeCamp.org',
-          sourceUrl: 'https://www.youtube.com/watch?v=vXjOywyMBN8',
-          durationLabel: 'Full Course Overview',
-          summary:
-            'Verified freeCodeCamp.org tutorial demonstrating multimodal reasoning across text, images, and visual prompts.',
-          keyTopics: [
-            { label: 'Image + Text Prompts', description: 'Passing screenshots and diagrams alongside questions.' },
-            { label: 'Practical Multimodal Apps', description: 'Understanding visual inputs in real developer workflows.' },
-          ],
-          productionPackageId: 'vid-pkg-01-04',
-        },
-      ],
+      watch: [{ id: 'demo', type: 'text', markdown: 'Try the interactive experiment and compare its outputs.' }],
       understand: [
         {
           id: 'b-01-04-diag',
@@ -109,7 +84,7 @@ export const LESSONS_PART_2: Lesson[] = [
           type: 'text',
           title: 'Structured Study Guide: How Modalities Work',
           markdown:
-            '### 1. What Is Multimodal AI?\nSystems that accept or generate combinations of **text, images, audio, and video**.\n\n### 2. How Each Modality Works Simply\n- **Image Generation (Diffusion):** Starts from random static noise and removes noise step by step to match your prompt.\n- **Audio (STT & TTS):** Speech-to-Text converts sound waves into text; Text-to-Speech turns replies into natural spoken audio.\n- **Vision-Language Models (VLMs):** Convert image patches into visual tokens so one model understands photos, diagrams, and scanned receipts.\n- **Video:** Extends image generation across sequential time frames so motion stays smooth.',
+            "Multimodal AI works with text, images, audio, or video. OCR reads visible text, speech-to-text transcribes audio, and vision-language models interpret images in context. Diffusion generates images by refining noise. Routing, file size, and processing steps affect latency.",
           advancedMarkdown:
             'VLMs typically pair a ViT (Vision Transformer) patch encoder with a projection adapter mapping visual patch embeddings into the LLM token embedding dimension.',
         },
@@ -251,34 +226,9 @@ export const LESSONS_PART_2: Lesson[] = [
           title: 'From Talking About Work to Actually Doing It',
           markdown:
             'Ask a regular chatbot: *"Check whether order #4821 qualifies for a refund and email the summary."* A plain LLM cannot open your database or send an email—it can only guess.\n\n**An AI Agent** connects that LLM brain to **Tools**, **Memory**, and a **Control Loop** so it can look up real facts step by step.',
-          bilingualNote: {
-            hinglish:
-              'Normal chatbot sirf text likh sakta hai; AI Agent ke paas Tools (DB, Search, API) aur Memory hoti hai jisse woh step-by-step kaam complete karta hai.',
-            marathi:
-              'साधा चॅटबॉट फक्त मजकूर लिहितो; AI Agent कडे Tools आणि Memory असते ज्यामुळे तो प्रत्यक्ष माहिती तपासून काम पूर्ण करू शकतो.',
-          },
         },
       ],
-      watch: [
-        {
-          id: 'b-01-05-vid',
-          type: 'video',
-          title: 'Step-by-Step AI Agent Tutorial: Build, Test, and Deploy with ADK',
-          provenance: 'curated_external',
-          provider: 'youtube',
-          youtubeId: 'p0iMDGBMtrc',
-          sourceOrg: 'Google Cloud',
-          sourceUrl: 'https://www.youtube.com/watch?v=p0iMDGBMtrc',
-          durationLabel: 'Walkthrough',
-          summary:
-            'Verified Google Cloud tutorial showing how an AI Agent uses tools, reasoning loops, and structured execution.',
-          keyTopics: [
-            { label: 'Tools & Function Calling', description: 'Connecting LLMs to real functions.' },
-            { label: 'Agent Loop Testing', description: 'Verifying multi-step reasoning safely.' },
-          ],
-          productionPackageId: 'vid-pkg-01-05',
-        },
-      ],
+      watch: [{ id: 'demo', type: 'text', markdown: 'Try the interactive experiment and compare its outputs.' }],
       understand: [
         {
           id: 'b-01-05-diag',
@@ -332,7 +282,7 @@ export const LESSONS_PART_2: Lesson[] = [
           type: 'text',
           title: 'Structured Study Guide: Inside an AI Agent',
           markdown:
-            '### 1. Simple Definition\nAn **AI Agent** is a software system where an LLM iteratively plans actions, calls external tools, observes results in memory, and decides the next move until a goal finishes.\n\n### 2. The 4 Essential Components\n1. **Brain (LLM):** Interprets the goal and decides what information is missing.\n2. **Tools:** Typed functions (`lookup_order`, `search_web`) with strict input schemas.\n3. **Memory:** Tracks past observations so the agent does not repeat completed actions.\n4. **Guardrails:** `max_steps` limit + approval prompts before risky writes.',
+            "An agent chooses a tool, observes the result, and decides whether to act again. The model directs choices; tools access external information; memory preserves results. Stop when the goal is met, a step limit is reached, or human approval is required.",
           advancedMarkdown:
             'Modern agent runtimes represent agent state as an explicit directed graph or state machine (e.g., LangGraph) where each node updates typed state and conditional edges route to tool execution, reflection, or termination.',
         },
@@ -481,33 +431,9 @@ export const LESSONS_PART_2: Lesson[] = [
           title: 'Why Senior AI Engineers Avoid Over-Engineering',
           markdown:
             'Beginners often ask *"Which agent framework should I use?"* Experienced AI engineers ask *"Can regular code or a single RAG call solve this faster, cheaper, and more reliably?"*\n\nIn this final Module 01 lesson, you will master the **4-Tier AI Decision Ladder**.',
-          bilingualNote: {
-            hinglish:
-              'Senior AI engineer hamesha sabse simple aur reliable rasta chunta hai: pehle normal code, phir direct prompt, phir RAG, aur tabhi Agent jab tools aur multi-step planning zaroori ho.',
-            marathi:
-              'अनुभवी AI अभियंता नेहमी सर्वात साधा व विश्वासार्ह पर्याय निवडतो: प्रथम साधा कोड, मग Direct Prompt, मग RAG, आणि गरज असेल तेव्हाच Agent.',
-          },
         },
       ],
-      watch: [
-        {
-          id: 'b-01-06-vid',
-          type: 'video',
-          title: 'Multi AI Agent Systems: When One AI Brain Isn’t Enough',
-          provenance: 'curated_external',
-          provider: 'youtube',
-          youtubeId: 'kYkZI3oj2W4',
-          sourceOrg: 'IBM Technology',
-          sourceUrl: 'https://www.youtube.com/watch?v=kYkZI3oj2W4',
-          durationLabel: 'Explainer',
-          summary:
-            'Verified IBM Technology breakdown explaining when single models suffice versus when multi-agent collaboration adds genuine value.',
-          keyTopics: [
-            { label: 'Single vs. Multi-Agent', description: 'Understanding specialization vs. added coordination overhead.' },
-          ],
-          productionPackageId: 'vid-pkg-01-06',
-        },
-      ],
+      watch: [{ id: 'demo', type: 'text', markdown: 'Try the interactive experiment and compare its outputs.' }],
       understand: [
         {
           id: 'b-01-06-diag',
@@ -529,7 +455,7 @@ export const LESSONS_PART_2: Lesson[] = [
           type: 'text',
           title: 'Structured Decision Matrix',
           markdown:
-            '| Pattern | Typical Latency | Best Use Case |\n| :--- | :--- | :--- |\n| **Deterministic Code** | `< 5 ms` | Math eligibility, PIN/date format, permissions |\n| **Direct LLM Prompt** | `0.5 – 2 s` | Summarizing, translating, drafting replies |\n| **RAG Pipeline** | `1 – 3 s` | Private PDF Q&A, policy bots with citations |\n| **AI Agent** | `3 – 20+ s` | Multi-step research, API calls, workflow automation |',
+            "Choose rules for exact checks, ML for learned predictions, generation for drafting, retrieval for answers grounded in current sources, and agents for iterative tool decisions. Start with the simplest option you can test. Add complexity only when the benefit justifies cost and new failure modes.",
           advancedMarkdown:
             'Agentic systems trade latency and compounding step failure rates ($p^k$ across $k$ steps) for generality. Constraining workflows into deterministic DAGs whenever steps are known ahead of time dramatically boosts production reliability.',
         },

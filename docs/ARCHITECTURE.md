@@ -4,9 +4,9 @@
 - **Core:** React 18 + TypeScript + React Router + TanStack Query + Tailwind CSS.
 - **Adapter Layer (`src/adapters/`):**
   - `firebaseAdapter.ts`: Accepts either a host `FirebaseApp` injected by `careerpluse.in` or standalone `.env` + Firebase Emulator ports (`Auth:9099`, `Firestore:8080`, `Functions:5001`, `Storage:9199`).
-  - `themeAdapter.tsx`: Manages Dark/Light semantic CSS variables and `EN | Hinglish | मराठी` study assistance preference.
+  - `themeAdapter.tsx`: Manages Dark/Light semantic CSS variables for the original theme.
 - **Data-Driven Workspace (`src/features/lesson-workspace/`):**
-  - `LessonWorkspacePage.tsx` reads any `moduleId` and `lessonId` from `src/services/contentService.ts` (published Firestore curriculum or the bundled lesson registry) and renders the 8-stage loop (`Discover -> Watch -> Understand -> Experiment -> Build -> Evaluate -> Apply -> Reflect`) without hardcoding Module 01.
+  - `LessonWorkspacePage.tsx` reads any `moduleId` and `lessonId` from `src/services/contentService.ts` (published Firestore curriculum or the bundled lesson registry) and renders the 8-stage loop (`Discover -> Demo -> Understand -> Experiment -> Build -> Evaluate -> Apply -> Reflect`) without hardcoding Module 01.
 - **Safe Client-Side Python Execution (`src/lib/pythonWorker.ts`):**
   - Runs Pyodide in a dedicated Web Worker. CDN initialization has a separate deadline; each execution is limited to 15 seconds and uses fresh Python globals.
   - Browser-run labs are strictly classified as `formative_practice` and never trusted for official certification.

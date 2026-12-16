@@ -1,3 +1,4 @@
+import { BentoPanel } from '@/components/ui/PremiumMotion';
 import { useEffect, useId, useRef, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -10,7 +11,6 @@ import {
   Download,
   ExternalLink,
   Film,
-  Languages,
   PlayCircle,
   Printer,
   Send,
@@ -232,6 +232,7 @@ function InteractiveFlowDiagram({
             key={node.id}
             type="button"
             onClick={() => setSelectedId(node.id)}
+            aria-pressed={selectedId === node.id}
             className={cn(
               'rounded-xl border p-3.5 text-left transition-all',
               selectedId === node.id
@@ -248,11 +249,13 @@ function InteractiveFlowDiagram({
       </div>
 
       {selected && (
-        <div className="rounded-xl border border-violet-500/30 bg-surface-base p-4 text-xs leading-relaxed text-ink-primary">
-          <span className="font-bold text-violet-600 dark:text-violet-300">
-            {selected.label} ({selected.role}):
-          </span>{' '}
-          {selected.detail}
+        <div aria-live="polite">
+          <div key={selected.id} className="lesson-flow-detail rounded-xl border border-violet-500/30 bg-surface-base p-4 text-xs leading-relaxed text-ink-primary">
+            <span className="font-bold text-violet-600 dark:text-violet-300">
+              {selected.label} ({selected.role}):
+            </span>{' '}
+            {selected.detail}
+          </div>
         </div>
       )}
       <p className="text-xs text-ink-muted">{block.caption}</p>
@@ -265,7 +268,6 @@ function VideoLearningBlock({
 }: {
   block: Extract<ContentBlock, { type: 'video' }>;
 }) {
-  const [useStandardDomain, setUseStandardDomain] = useState(false);
   const [playbackUnavailable, setPlaybackUnavailable] = useState(false);
   const [showScriptDrawer, setShowScriptDrawer] = useState(false);
   const [playbackRate, setPlaybackRate] = useState(1);
@@ -273,11 +275,12 @@ function VideoLearningBlock({
 
   const { data: prodPackage } = useVideoPackageData(block.productionPackageId);
 
+  const { previewEnabled } = useLearning();
   const resumeKey = `cp_video_pos_${block.id}`;
 
   const handleStorageLoaded = () => {
     if (!videoRef.current) return;
-    const saved = Number(localStorage.getItem(resumeKey) ?? '0');
+    const saved = previewEnabled ? 0 : Number(localStorage.getItem(resumeKey) ?? '0');
     if (saved > 2 && saved < videoRef.current.duration) {
       videoRef.current.currentTime = saved;
     }
@@ -301,9 +304,7 @@ function VideoLearningBlock({
                   : 'amber'
             }
           >
-            {block.provenance === 'curated_external'
-              ? `External YouTube Video • ${block.sourceOrg}`
-              : block.provenance === 'original_completed'
+            {block.provenance === 'original_completed'
                 ? 'Original CareerPluse Video'
                 : 'Original Video Planned (Script Ready)'}
           </Badge>
@@ -311,42 +312,7 @@ function VideoLearningBlock({
         </div>
       </div>
 
-      {block.provider === 'youtube' && block.youtubeId && !playbackUnavailable ? (
-        <div className="space-y-2">
-          <div className="aspect-video w-full overflow-hidden rounded-xl border border-line bg-black">
-            <iframe
-              className="h-full w-full"
-              src={`https://${useStandardDomain ? 'www.youtube.com' : 'www.youtube-nocookie.com'}/embed/${block.youtubeId}?rel=0`}
-              title={block.title}
-              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-              referrerPolicy="strict-origin-when-cross-origin"
-              allowFullScreen
-            />
-          </div>
-          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-ink-muted">
-            <span>
-              Published by <strong className="text-ink-primary">{block.sourceOrg}</strong>. Use
-              YouTube player gear icon for playback speed & captions.
-            </span>
-            <div className="flex items-center gap-3">
-              <button
-                type="button"
-                onClick={() => setUseStandardDomain((v) => !v)}
-                className="font-semibold text-violet-600 dark:text-violet-300 hover:underline"
-              >
-                {useStandardDomain ? 'Switch to Privacy Embed' : 'Embed Blocked? Try Standard Player'}
-              </button>
-              <button
-                type="button"
-                onClick={() => setPlaybackUnavailable(true)}
-                className="font-semibold text-amber-600 dark:text-amber-300 hover:underline"
-              >
-                Video Unavailable? View Fallback Guide
-              </button>
-            </div>
-          </div>
-        </div>
-      ) : block.provider === 'storage' && block.storageUrl ? (
+      {block.provider === 'storage' && block.storageUrl ? (
         <div className="space-y-2">
           <video
             ref={videoRef}
@@ -354,7 +320,7 @@ function VideoLearningBlock({
             onLoadedMetadata={handleStorageLoaded}
             onTimeUpdate={() => {
               if (videoRef.current) {
-                localStorage.setItem(resumeKey, String(Math.floor(videoRef.current.currentTime)));
+                if (!previewEnabled) localStorage.setItem(resumeKey, String(Math.floor(videoRef.current.currentTime)));
               }
             }}
             className="aspect-video w-full rounded-xl border border-line bg-black"
@@ -497,23 +463,36 @@ function ApplyTaskBlock({
 }) {
   const { progress, submitApplyTask } = useLearning();
   const saved = progress.applySubmissions[lessonId];
-  const [responseText, setResponseText] = useState(saved?.responseText ?? '');
-  const [checked, setChecked] = useState<string[]>(saved?.checkedCriteria ?? []);
-  const [submitted, setSubmitted] = useState(Boolean(saved));
+  const [responseDraft, setResponseText] = useState<string>();
+  const [checkedDraft, setChecked] = useState<string[]>();
+  const [savedThisSession, setSubmitted] = useState(false);
+  const responseText = responseDraft ?? saved?.responseText ?? '';
+  const checked = checkedDraft ?? saved?.checkedCriteria ?? [];
+  const submitted = Boolean(saved) || savedThisSession;
+  const [submitError, setSubmitError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
 
   const toggleCriterion = (c: string) => {
-    setChecked((prev) => (prev.includes(c) ? prev.filter((x) => x !== c) : [...prev, c]));
+    setChecked(checked.includes(c) ? checked.filter((x) => x !== c) : [...checked, c]);
   };
 
   const canSubmit = responseText.trim().length >= 25 && checked.length >= 1;
 
   const handleSubmit = async () => {
-    await submitApplyTask(lessonId, responseText.trim(), checked);
-    setSubmitted(true);
+    setSubmitError('');
+    setSubmitting(true);
+    try {
+      await submitApplyTask(lessonId, responseText.trim(), checked);
+      setSubmitted(true);
+    } catch (error) {
+      setSubmitError(error instanceof Error ? error.message : 'Unable to save the response.');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
-    <Card className="p-6 space-y-5 border-violet-500/30">
+    <Card interaction="spotlight" reveal className="p-6 space-y-5 border-violet-500/30">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-base font-bold text-ink-primary">{block.title}</h3>
         <Badge variant="violet">
@@ -565,10 +544,11 @@ function ApplyTaskBlock({
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <Button size="sm" disabled={!canSubmit} onClick={handleSubmit}>
+        <Button size="sm" disabled={!canSubmit || submitting} onClick={handleSubmit}>
           <Send className="h-3.5 w-3.5" />
           {submitted ? 'Update Submitted Reasoning' : 'Submit Answer to Unlock Reference'}
         </Button>
+        {submitError && <p role="alert" className="text-xs text-rose-600 dark:text-rose-300">{submitError}</p>}
         {!canSubmit && (
           <span className="text-[11px] text-ink-muted">
             Write at least 25 characters and select 1+ criterion.
@@ -696,13 +676,13 @@ export function ContentBlockRenderer({
   block: ContentBlock;
   lesson: Lesson;
 }) {
-  const { assistLang } = useTheme();
+  const advancedId = useId();
   const [showAdvanced, setShowAdvanced] = useState(false);
 
   switch (block.type) {
     case 'text':
       return (
-        <Card className="p-6 space-y-4">
+        <Card interaction="spotlight" reveal className="p-6 space-y-4">
           {block.title && (
             <h3 className="text-lg font-bold text-ink-primary">{block.title}</h3>
           )}
@@ -714,37 +694,22 @@ export function ContentBlockRenderer({
             <div className="rounded-xl border border-line bg-surface-subtle/60">
               <button
                 type="button"
+                aria-expanded={showAdvanced}
+                aria-controls={advancedId}
                 onClick={() => setShowAdvanced((v) => !v)}
                 className="flex w-full items-center justify-between px-4 py-2.5 text-xs font-bold text-violet-700 dark:text-violet-300"
               >
                 <span>Optional Deeper Technical Note (For Advanced Learners)</span>
                 {showAdvanced ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
               </button>
-              {showAdvanced && (
+              <BentoPanel open={showAdvanced} id={advancedId}>
                 <div className="border-t border-line px-4 py-3 text-xs leading-relaxed text-ink-secondary">
                   <ReactMarkdown remarkPlugins={[remarkGfm]}>{block.advancedMarkdown}</ReactMarkdown>
                 </div>
-              )}
+              </BentoPanel>
             </div>
           )}
 
-          {block.bilingualNote && (
-            <div className="rounded-xl border border-cyan-500/30 bg-cyan-500/10 p-4">
-              <div className="flex items-center gap-2 text-xs font-bold text-cyan-800 dark:text-cyan-300">
-                <Languages className="h-4 w-4" />
-                <span>
-                  {assistLang === 'mr'
-                    ? 'मराठी समजूत (Simple Intuition)'
-                    : assistLang === 'hinglish'
-                      ? 'Hinglish Intuition (Simple Explanation)'
-                      : 'Hinglish / मराठी Help Available (Switch in top header)'}
-                </span>
-              </div>
-              <p className="mt-1.5 text-xs leading-relaxed text-ink-primary">
-                {assistLang === 'mr' ? block.bilingualNote.marathi : block.bilingualNote.hinglish}
-              </p>
-            </div>
-          )}
         </Card>
       );
 
@@ -836,7 +801,7 @@ export function ContentBlockRenderer({
             Official Documentation & Verified Reading
           </h3>
           <div className="space-y-2">
-            {block.items.map((item) => (
+            {block.items.filter(({ url }) => !/^https?:\/\/(?:[^/]+\.)?(?:youtube(?:-nocookie)?\.com|youtu\.be)(?:[/:?#]|$)/i.test(url)).map((item) => (
               <a
                 key={item.url}
                 href={item.url}

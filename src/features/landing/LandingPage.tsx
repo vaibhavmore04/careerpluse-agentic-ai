@@ -1,12 +1,12 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { motion, useReducedMotion } from 'framer-motion';
 import {
   ArrowRight,
   Briefcase,
   CheckCircle2,
   ChevronDown,
   Compass,
-  Cpu,
   FileCheck2,
   GraduationCap,
   Users,
@@ -18,18 +18,14 @@ import { Badge, Button, Card, cn } from '@/components/ui/Primitives';
 import { AIProcessorHero } from '@/components/landing/AIProcessorHero';
 import { HeroAgentVisualizer } from '@/components/landing/HeroAgentVisualizer';
 import { CourseListingCard } from '@/components/landing/CourseListingCard';
+import { LandingJourneyMap } from '@/components/landing/LandingJourneyMap';
+import { EngineerArsenal } from '@/components/landing/EngineerArsenal';
 
-const TECH_LOGOS = [
-  { name: 'Python', tag: 'Core Language', color: 'text-amber-500' },
-  { name: 'OpenAI', tag: 'LLM APIs', color: 'text-emerald-500' },
-  { name: 'Hugging Face', tag: 'Open Weights', color: 'text-yellow-500' },
-  { name: 'LangChain', tag: 'Orchestration', color: 'text-cyan-500' },
-  { name: 'LangGraph', tag: 'Stateful Agents', color: 'text-violet-500' },
-  { name: 'LlamaIndex', tag: 'Data & RAG', color: 'text-blue-500' },
-  { name: 'CrewAI', tag: 'Multi-Agent', color: 'text-rose-500' },
-  { name: 'FastAPI', tag: 'AI Backends', color: 'text-teal-500' },
-  { name: 'Docker', tag: 'Containers', color: 'text-sky-500' },
-  { name: 'AWS / Azure / GCP', tag: 'Cloud Deploy', color: 'text-indigo-500' },
+const HERO_STATS = [
+  { value: '30 Modules', label: 'From AI basics to deployment' },
+  { value: '93 Labs', label: 'Hands-on practice' },
+  { value: '1,000 XP', label: 'Earn as you learn' },
+  { value: 'Personalized Certificate', label: 'Earned on course completion' },
 ];
 
 const WHO_SHOULD_ENROLL = [
@@ -79,11 +75,7 @@ const FAQS = [
   },
   {
     q: 'Which parts of the 30-module program are available right now?',
-    a: 'Module 01 (AI & GenAI Foundations — 6 complete lessons, curated videos, interactive simulations, Python labs, quizzes, flashcards, and downloadable PDF notes) is Available Now. Module 02 covers Python through three lessons with practical labs, quizzes, videos and PDF notes. Modules 03–30 and the 10+ Industry Projects are visibly mapped in the roadmap as Coming Soon.',
-  },
-  {
-    q: 'How is Hinglish / Marathi support included?',
-    a: 'You can switch the language helper in the top bar anytime between EN, Hinglish, and मराठी to read intuitive explanations alongside industry-standard English technical terms.',
+    a: 'Module 01 (AI & GenAI Foundations — 6 complete lessons, interactive demonstrations, simulations, Python labs, quizzes, flashcards, and downloadable PDF notes) is Available Now. Module 02 covers Python through three lessons with practical labs, quizzes, interactive demonstrations and PDF notes. Modules 03–05 cover data and prompting, language model mechanics, and multimodal generation. Modules 06–10 cover LLM frameworks, retrieval, single and multi-agent workflows, and tool automation. Modules 11–15 cover real workflows, chat apps, enterprise RAG, model customization, and multimodal agents. Modules 16–20 cover responsible AI, MLOps, deployment, observability, and enterprise integrations. Modules 21–25 cover business workflows, domain constraints, no-code automation, advanced agent patterns, and knowledge graphs. Modules 26–30 cover AI governance, real-time voice, product development, the capstone, and career readiness. Additional industry projects remain planned.',
   },
   {
     q: 'Does completing this course guarantee a job?',
@@ -91,55 +83,31 @@ const FAQS = [
   },
 ];
 
-import { useMediaCatalog } from '@/hooks/useCurriculumData';
 
 function CourseIntroduction() {
-  const { data: catalog } = useMediaCatalog();
-  const [showYouTube, setShowYouTube] = useState(false);
-  const youtubeId = catalog.introductionYouTubeId;
-  const canEmbed = youtubeId && /^[A-Za-z0-9_-]{11}$/.test(youtubeId);
   return (
     <section className="mx-auto max-w-4xl px-4 sm:px-6 space-y-4" aria-labelledby="course-introduction-title">
       <h2 id="course-introduction-title" className="text-2xl font-bold text-ink-primary">Course introduction</h2>
-      {showYouTube && canEmbed ? (
-        <iframe
-          className="aspect-video w-full rounded-xl bg-black"
-          src={`https://www.youtube-nocookie.com/embed/${youtubeId}?rel=0&cc_load_policy=1`}
-          title="CareerPluse course introduction on YouTube"
-          referrerPolicy="strict-origin-when-cross-origin"
-          allow="encrypted-media; picture-in-picture"
-          allowFullScreen
-        />
-      ) : (
-        <video controls preload="metadata" playsInline className="aspect-video w-full rounded-xl bg-black" aria-label="CareerPluse course introduction">
-          <source src="/media/course-introduction.mp4" type="video/mp4" />
-          <track kind="captions" src="/media/course-introduction.en.vtt" srcLang="en" label="English" default />
-          <a href="/media/course-introduction.mp4">Download the introduction video</a>
-        </video>
-      )}
-      {canEmbed && (
-        <Button variant="secondary" size="sm" onClick={() => setShowYouTube(!showYouTube)}>
-          {showYouTube ? 'Switch to site player' : 'Watch using YouTube'}
-        </Button>
-      )}
+      <video controls preload="metadata" playsInline className="aspect-video w-full rounded-xl bg-black" aria-label="CareerPluse course introduction">
+        <source src="/media/course-introduction.mp4" type="video/mp4" />
+        <track kind="captions" src="/media/course-introduction.en.vtt" srcLang="en" label="English" default />
+        <a href="/media/course-introduction.mp4">Download the introduction video</a>
+      </video>
     </section>
   );
 }
 
 export function LandingPage() {
+  const reducedMotion = useReducedMotion();
   const { data: manifestRes } = useCourseManifest();
   const manifest = manifestRes.data;
-  const { backendMode, enrollCourse, progress, user } = useLearning();
+  const { enrollCourse, progress } = useLearning();
   const navigate = useNavigate();
   const [sampleMode, setSampleMode] = useState<'rules' | 'rag' | 'agent'>('rag');
   const [openFaq, setOpenFaq] = useState<number>(0);
   const [startError, setStartError] = useState('');
 
   const handleStart = async () => {
-    if (backendMode !== 'local_browser' && !user) {
-      navigate('/dashboard');
-      return;
-    }
     if (progress.enrolled) {
       navigate(`/learn/${progress.currentModuleId}/${progress.currentLessonId}`);
       return;
@@ -158,22 +126,16 @@ export function LandingPage() {
       <section className="theme-hero border-b border-line bg-surface-elevated/70">
         <div className="mx-auto grid max-w-7xl gap-10 px-4 py-12 sm:px-6 lg:grid-cols-12 lg:items-center lg:py-16">
           <div className="space-y-6 lg:col-span-6">
-            <div className="flex flex-wrap items-center gap-2">
-              <Badge variant="violet">Course Preview • 30 Modules</Badge>
-              <Badge variant="emerald">Modules 01–02 Available Now</Badge>
-            </div>
-
             <h1 className="text-3xl font-extrabold tracking-tight text-ink-primary sm:text-5xl lg:leading-[1.1]">
-              Build Real{' '}
+              Learn AI. Build Agents.{' '}
               <span className="text-violet-600 dark:text-violet-400">
-                AI Agents & GenAI
-              </span>{' '}
-              Systems From Zero
+                Become an AI Engineer.
+              </span>
             </h1>
 
             <p className="max-w-xl text-base leading-relaxed text-ink-secondary">
-              Master LLMs, RAG pipelines, multi-agent workflows, and cloud deployment through an
-              interactive 8-stage AI Engineering Studio—with English, Hinglish, and मराठी support.
+              Go from AI fundamentals to deploying real-world agents. Build a portfolio that
+              demonstrates your skills in LLMs, RAG, and multi-agent workflows.
             </p>
 
             <div className="flex flex-wrap items-center gap-3">
@@ -184,7 +146,7 @@ export function LandingPage() {
               <Link to="/roadmap">
                 <Button variant="secondary" size="lg">
                   <Compass className="h-4 w-4" />
-                  Explore Curriculum
+                  Explore Mission Map
                 </Button>
               </Link>
               <Link to="/workbench">
@@ -194,23 +156,24 @@ export function LandingPage() {
               </Link>
             </div>
 
-            <div className="grid grid-cols-3 gap-3 pt-2 text-xs">
-              <div className="rounded-xl border border-line bg-surface-card p-3">
-                <div className="font-extrabold text-ink-primary">6 Phases</div>
-                <div className="text-ink-muted">20–28 Weeks Target</div>
-              </div>
-              <div className="rounded-xl border border-line bg-surface-card p-3">
-                <div className="font-extrabold text-ink-primary">500+ Labs</div>
-                <div className="text-ink-muted">Full Program Target</div>
-              </div>
-              <div className="rounded-xl border border-line bg-surface-card p-3">
-                <div className="font-extrabold text-ink-primary">10+ Projects</div>
-                <div className="text-ink-muted">Coming Soon</div>
-              </div>
-            </div>
+            {startError && <p role="alert" className="text-red-500">{startError}</p>}
+
+            <dl className="grid grid-cols-2 gap-3 pt-2 text-xs">
+              {HERO_STATS.map(({ value, label }, index) => (
+                <motion.div
+                  key={value}
+                  className="rounded-xl border border-line bg-surface-card p-3"
+                  initial={reducedMotion ? false : { opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: reducedMotion ? 0 : 0.3, delay: reducedMotion ? 0 : index * 0.08 }}
+                >
+                  <dt className="text-sm font-extrabold text-ink-primary">{value}</dt>
+                  <dd className="mt-0.5 text-ink-muted">{label}</dd>
+                </motion.div>
+              ))}
+            </dl>
           </div>
 
-          {startError && <p role="alert" className="text-red-500">{startError}</p>}
           <div className="lg:col-span-6">
             <AIProcessorHero />
           </div>
@@ -219,40 +182,14 @@ export function LandingPage() {
 
       <CourseIntroduction />
 
-      <section className="mx-auto max-w-4xl px-4 sm:px-6 !mt-8" aria-label="Interactive AI agent architecture">
+      <section className="mx-auto max-w-5xl px-4 sm:px-6 !mt-8" aria-labelledby="agent-assembly-title">
         <HeroAgentVisualizer />
       </section>
 
-      {/* Technology Ecosystem */}
-      <section className="mx-auto max-w-7xl px-4 sm:px-6 space-y-5">
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
-          <div>
-            <h2 className="text-xl font-extrabold text-ink-primary">
-              Modern AI Engineering Stack
-            </h2>
-            <p className="text-sm text-ink-secondary">
-              Tools introduced progressively across all 6 learning phases.
-            </p>
-          </div>
-          <Link to="/roadmap" className="text-xs font-semibold text-violet-600 dark:text-violet-300 hover:underline">
-            See which module teaches each tool →
-          </Link>
-        </div>
+      <EngineerArsenal manifest={manifest} />
 
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
-          {TECH_LOGOS.map((tool) => (
-            <Card key={tool.name} className="flex items-center gap-3 p-3.5">
-              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-surface-subtle border border-line">
-                <Cpu className={cn('h-4 w-4', tool.color)} />
-              </div>
-              <div className="min-w-0">
-                <div className="truncate text-xs font-bold text-ink-primary">{tool.name}</div>
-                <div className="truncate text-[11px] text-ink-muted">{tool.tag}</div>
-              </div>
-            </Card>
-          ))}
-        </div>
-      </section>
+      {/* Interactive AI Journey Map */}
+      <LandingJourneyMap phases={manifest.phases} progress={progress} />
 
       {/* Interactive Sample Lesson Preview + Course Card */}
       <section className="mx-auto max-w-7xl px-4 sm:px-6">
@@ -436,51 +373,6 @@ export function LandingPage() {
             ))}
           </div>
         </Card>
-      </section>
-
-      {/* 6 Learning Phases Quick Strip */}
-      <section className="mx-auto max-w-7xl px-4 sm:px-6 space-y-5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 className="text-2xl font-extrabold text-ink-primary">
-              Six Progressive Engineering Phases
-            </h2>
-            <p className="text-sm text-ink-secondary">
-              Explore all 30 modules in the interactive Curriculum Roadmap.
-            </p>
-          </div>
-          <Link to="/roadmap">
-            <Button size="sm">
-              View Visual Roadmap <ArrowRight className="h-3.5 w-3.5" />
-            </Button>
-          </Link>
-        </div>
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {manifest.phases.map((phase) => {
-            const available = phase.modules.some((m) => m.contentReadiness === 'complete');
-            return (
-              <Card key={phase.id} className="p-5 flex flex-col justify-between space-y-4">
-                <div>
-                  <div className="flex items-center justify-between">
-                    <Badge variant={phase.accentColor}>
-                      Phase {phase.number} • {phase.weeksRange}
-                    </Badge>
-                    <Badge variant={available ? 'emerald' : 'default'}>
-                      {available ? 'Available Now' : 'Coming Soon'}
-                    </Badge>
-                  </div>
-                  <h3 className="mt-3 text-base font-bold text-ink-primary">{phase.title}</h3>
-                  <p className="mt-1 text-xs text-ink-secondary leading-relaxed">{phase.subtitle}</p>
-                </div>
-                <Link to={`/roadmap?phase=${phase.id}`}>
-                  <Button variant="secondary" size="sm" className="w-full">
-                    Inspect Phase {phase.number}
-                  </Button>
-                </Link>
-              </Card>
-            );
-          })}
-        </div>
       </section>
 
       {/* FAQ */}

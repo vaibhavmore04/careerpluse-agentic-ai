@@ -76,34 +76,9 @@ export const LESSONS_PART_1: Lesson[] = [
           title: 'Why Everything Looks Like "AI" on Your Phone',
           markdown:
             'Every day you rely on three very different kinds of smart software without noticing:\n\n1. A form rejects a 9-digit mobile number immediately.\n2. Your email inbox moves suspicious lottery messages straight to **Spam**.\n3. Your phone’s camera searches your gallery for `"birthday cake"` photos.\n\n**Why this matters:** Companies often waste budget trying to use complex neural networks where a simple check or lightweight ML model works better. In this lesson, you will build a rock-solid mental model of **AI**, **Machine Learning**, and **Deep Learning**.',
-          bilingualNote: {
-            hinglish:
-              'Roz ke apps mein 3 alag cheezein chalti hain: simple format rules, data se seekhne wala Machine Learning (jaise Spam filter), aur photo/voice samajhne wala Deep Learning.',
-            marathi:
-              'आपण रोज वापरत असलेल्या अ‍ॅप्समध्ये तीन प्रकार असतात: साधे नियम (Rules), डेटामधून शिकणारे Machine Learning (Spam फिल्टर), आणि फोटो/आवाज ओळखणारे Deep Learning.',
-          },
         },
       ],
-      watch: [
-        {
-          id: 'b-01-01-vid',
-          type: 'video',
-          title: 'But what is a neural network? | Deep learning chapter 1',
-          provenance: 'curated_external',
-          provider: 'youtube',
-          youtubeId: 'aircAruvnKk',
-          sourceOrg: '3Blue1Brown',
-          sourceUrl: 'https://www.youtube.com/watch?v=aircAruvnKk',
-          durationLabel: '~19 mins',
-          summary:
-            'Verified visual introduction by 3Blue1Brown showing how stacked neural network layers recognize handwritten digits—building intuition for Machine Learning and Deep Learning.',
-          keyTopics: [
-            { label: 'Layered Neurons', description: 'How simple mathematical units connect across layers.' },
-            { label: 'Pattern Hierarchy', description: 'How early layers detect edges and deeper layers recognize full shapes.' },
-          ],
-          productionPackageId: 'vid-pkg-01-01',
-        },
-      ],
+      watch: [{ id: 'demo', type: 'text', markdown: 'Try the interactive experiment and compare its outputs.' }],
       understand: [
         {
           id: 'b-01-01-diag',
@@ -117,15 +92,9 @@ export const LESSONS_PART_1: Lesson[] = [
           type: 'text',
           title: 'Structured Study Guide (Beginner-Friendly Sequence)',
           markdown:
-            '### 1. What Is It & Simple Definition?\n- **Artificial Intelligence (AI):** Any software that performs tasks requiring human-like reasoning, perception, or decision-making.\n- **Machine Learning (ML):** A subset of AI that learns patterns from past data examples instead of following manually written `if/else` rules.\n- **Deep Learning (DL):** A subset of ML using multi-layer neural networks inspired loosely by connected neurons.\n\n### 2. Why Is It Needed? (Everyday Examples)\n- **Navigation Apps:** Combine map search algorithms (AI) with learned traffic speed patterns (ML).\n- **Recommendation Systems:** Movie and shopping apps learn your preferences from clicks rather than static rules.\n- **Image & Speech Recognition:** Deep Learning detects faces, handwriting, and voice commands automatically.\n\n### 3. How Does It Work?\n1. Collect examples (`features` like amount + `label` like fraud/safe).\n2. The model makes an initial guess and measures error (`loss`).\n3. During training, internal numbers (`weights`) adjust step by step until guesses improve on **unseen test examples**.\n\n### 4. Structured vs. Unstructured Data\nDeep Learning can work with **both structured tabular data and unstructured data** (images, audio, text). However, for small or medium structured tables, classical ML is often faster and easier to interpret.\n\n### 5. Practical Comparison\n| Tier | Learns From Data? | Best Everyday Fit | Example |\n| :--- | :--- | :--- | :--- |\n| **Rule-Based Software** | No (Fixed rules) | Format & exact math checks | Checking 6-digit PIN format |\n| **Classical ML** | Yes | Small/medium structured tables | House price or loan risk |\n| **Deep Learning** | Yes (Multi-layer) | Large data & images/audio/text | Speech-to-text, face unlock |',
+            "AI is the broad field. Machine learning learns patterns from examples; deep learning uses multilayer neural networks. A fixed PIN rule needs no training. A spam classifier learns from labeled examples, while a neural network can recognize patterns in media. Training adjusts weights to reduce errors. Unseen examples test generalization. Deep learning can handle tables too, but simpler models are often easier to explain on smaller datasets.",
           advancedMarkdown:
             'In mathematical terms, classical ML often optimizes convex or tree-split objectives over hand-crafted features $x \\in \\mathbb{R}^d$, whereas Deep Learning learns hierarchical non-linear representations $f_L(\\dots f_1(x))$ end-to-end via backpropagation and stochastic gradient descent.',
-          bilingualNote: {
-            hinglish:
-              'Yaad rakho: Rule-based code mein human rules likhta hai. ML mein machine data se weights seekhti hai. Deep Learning mein multiple neural layers complex patterns (structured aur unstructured dono) seekh leti hain.',
-            marathi:
-              'लक्षात ठेवा: साध्या कोडमध्ये माणूस नियम लिहितो. ML मध्ये संगणक डेटामधून नियम शिकतो. Deep Learning मध्ये अनेक स्तरांचे Neural Networks गुंतागुंतीचे पॅटर्न शिकतात.',
-          },
         },
         {
           id: 'b-01-01-code',
@@ -334,34 +303,9 @@ Risk score: 1.0`,
           title: 'The Umpire vs. The Sports Writer',
           markdown:
             'Imagine watching a cricket match. The **umpire** watches a ball and outputs one fixed decision: *Out* or *Not Out*. Meanwhile, a **sports journalist** watches the same match and writes a brand-new 200-word match report.\n\nIn AI engineering, **Discriminative AI** acts like the umpire (judging/classifying), while **Generative AI** acts like the journalist (creating new content).',
-          bilingualNote: {
-            hinglish:
-              'Discriminative AI ek umpire jaisa hai jo fixed label deta hai (Spam / Not Spam). Generative AI ek writer ya artist jaisa hai jo naya text, code, ya image banata hai.',
-            marathi:
-              'Discriminative AI पंचासारखे निर्णय देते (उदा. Spam आहे की नाही), तर Generative AI लेखकासारखे नवीन मजकूर, कोड किंवा चित्र तयार करते.',
-          },
         },
       ],
-      watch: [
-        {
-          id: 'b-01-02-vid',
-          type: 'video',
-          title: 'Generative AI in a Nutshell - how to survive and thrive in the age of AI',
-          provenance: 'curated_external',
-          provider: 'youtube',
-          youtubeId: '2IK3DFHRFfw',
-          sourceOrg: 'Henrik Kniberg',
-          sourceUrl: 'https://www.youtube.com/watch?v=2IK3DFHRFfw',
-          durationLabel: '~18 mins',
-          summary:
-            'Beginner-friendly illustrated explanation of Generative AI, how models learn to generate content, hallucinations, and practical workflows.',
-          keyTopics: [
-            { label: 'Core GenAI Intuition', description: 'How generative systems differ from traditional software.' },
-            { label: 'Prompting & Hallucinations', description: 'Why grounded context matters when models create text.' },
-          ],
-          productionPackageId: 'vid-pkg-01-02',
-        },
-      ],
+      watch: [{ id: 'demo', type: 'text', markdown: 'Try the interactive experiment and compare its outputs.' }],
       understand: [
         {
           id: 'b-01-02-diag',
@@ -380,7 +324,7 @@ Risk score: 1.0`,
           type: 'text',
           title: 'Structured Breakdown: Discriminative vs. Generative',
           markdown:
-            '### 1. Simple Definitions\n- **Discriminative AI:** Learns the boundary between existing categories ($P(y \\mid x)$ — given email $x$, what is the chance it is Spam $y$?).\n- **Generative AI:** Learns patterns of the data itself so it can sample and create brand-new outputs.\n\n### 2. Why Both Are Needed\n- **Discriminative strengths:** Sub-10ms latency, predictable labels, ideal for fraud checks, sentiment tagging, and safety filtering.\n- **Generative strengths:** Summarizing long reports, drafting emails, generating code, and creating illustrations.\n\n### 3. Technical Scope Note\nModern Generative AI (ChatGPT, Gemini, Stable Diffusion) relies heavily on Deep Learning, **but not all Generative AI is exclusively Deep Learning**—classical probabilistic models such as Markov chains and Gaussian Mixture Models also generate new samples.',
+            "Discriminative models predict labels or scores. Generative models create content. A classifier can flag abusive reviews before a generative model drafts a reply. Adjust the classifier threshold to balance false positives and negatives, and verify generated text.",
           advancedMarkdown:
             'Discriminative models directly parameterize conditional likelihood $P(y \\mid x)$, avoiding the harder task of modeling $P(x)$. Generative models learn joint or conditional synthesis distributions $P(x)$ or $P(x \\mid c)$, enabling sampling via autoregressive decoding or iterative denoising.',
         },
@@ -531,34 +475,9 @@ Risk score: 1.0`,
           title: 'How Does "Next-Word Prediction" Answer Complex Questions?',
           markdown:
             'When you type `"The capital of Maharashtra is..."` into an AI chatbot, it predicts `"Mumbai"`—not by looking up a fixed spreadsheet, but by computing probabilities learned from massive amounts of text.\n\nUnderstanding **tokens**, **context windows**, and **temperature** turns an LLM from a mysterious black box into a predictable engineering component.',
-          bilingualNote: {
-            hinglish:
-              'LLM har baar agla "token" (shabd ka tukda) predict karta hai. Context window uski working memory hai, aur Temperature decide karta hai jawab kitna strict ya creative hoga.',
-            marathi:
-              'LLM प्रत्येक वेळी पुढील Token (शब्दाचा भाग) अंदाज लावतो. Context Window म्हणजे त्याची तात्पुरती स्मृती, आणि Temperature उत्तराची सर्जनशीलता ठरवते.',
-          },
         },
       ],
-      watch: [
-        {
-          id: 'b-01-03-vid',
-          type: 'video',
-          title: 'Large Language Models explained briefly',
-          provenance: 'curated_external',
-          provider: 'youtube',
-          youtubeId: 'LPZh9BOjkQs',
-          sourceOrg: '3Blue1Brown',
-          sourceUrl: 'https://www.youtube.com/watch?v=LPZh9BOjkQs',
-          durationLabel: '~8 mins',
-          summary:
-            'Verified visual explainer by 3Blue1Brown covering next-token prediction, pretraining, and alignment (RLHF).',
-          keyTopics: [
-            { label: 'Next-Token Prediction', description: 'How probabilities select each subsequent token.' },
-            { label: 'Pretraining vs. Alignment', description: 'How raw text prediction becomes a helpful assistant.' },
-          ],
-          productionPackageId: 'vid-pkg-01-03',
-        },
-      ],
+      watch: [{ id: 'demo', type: 'text', markdown: 'Try the interactive experiment and compare its outputs.' }],
       understand: [
         {
           id: 'b-01-03-diag',
@@ -578,7 +497,7 @@ Risk score: 1.0`,
           type: 'text',
           title: 'Structured Study Guide: Tokens, Context & Temperature',
           markdown:
-            '### 1. What Is an LLM?\nA **Large Language Model** is a deep neural network (based on the Transformer architecture) trained on huge text corpora to model language patterns and predict next tokens.\n\n### 2. How Does It Work Step by Step?\n1. **Tokenize:** Split text into subword pieces (~3–4 English characters per token on average).\n2. **Attend:** Transformer layers weigh relationships between every token in the Context Window.\n3. **Sample:** Pick the next token using **Temperature** (`0.0` = mostly top choice; `0.8+` = more variety).\n4. **Repeat:** Append the chosen token and repeat until an end-of-reply token appears.\n\n### 3. Why Hallucinations Happen\nBecause the model optimizes fluency rather than database lookup, if a prompt asks about private company rules it never saw, it may confidently invent plausible-sounding policy numbers.',
+            "An LLM predicts one token at a time. Tokens can be words, fragments, or punctuation. The prompt and answer share a context window, so leave space for the reply. Temperature changes sampling diversity, not factual knowledge. Verify important claims.",
           advancedMarkdown:
             'Transformers compute scaled dot-product attention $\\text{Attention}(Q,K,V)=\\text{softmax}(QK^T/\\sqrt{d_k})V$ across multiple heads, allowing tokens to exchange contextual meaning regardless of distance within the context window.',
         },
@@ -660,12 +579,6 @@ Risk score: 1.0`,
           id: 'b-01-03-refs',
           type: 'external_reference',
           items: [
-            {
-              title: '3Blue1Brown — Transformers, the tech behind LLMs',
-              org: '3Blue1Brown',
-              url: 'https://www.youtube.com/watch?v=wjZofJX0v4M',
-              note: 'Optional deeper visual follow-up on Transformer layers.',
-            },
           ],
         },
       ],

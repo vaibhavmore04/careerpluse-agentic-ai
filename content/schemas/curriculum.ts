@@ -1,7 +1,6 @@
 import { z } from 'zod';
 
 export const ContentStatusSchema = z.enum(['draft', 'in_review', 'published', 'archived']);
-export const AssistLangSchema = z.enum(['en', 'hinglish', 'mr']);
 
 export const LearningStageKeySchema = z.enum([
   'discover',
@@ -23,7 +22,7 @@ export const LEARNING_STAGES_META: Array<{
   tagline: string;
 }> = [
   { key: 'discover', order: 1, label: 'Discover', tagline: 'Everyday problem & goals' },
-  { key: 'watch', order: 2, label: 'Watch', tagline: 'Verified video & script' },
+  { key: 'watch', order: 2, label: 'Demo', tagline: 'Interactive prediction challenge' },
   { key: 'understand', order: 3, label: 'Understand', tagline: 'Structured study & diagrams' },
   { key: 'experiment', order: 4, label: 'Experiment', tagline: 'Interactive parameter lab' },
   { key: 'build', order: 5, label: 'Build', tagline: 'Guided Python practice' },
@@ -32,18 +31,12 @@ export const LEARNING_STAGES_META: Array<{
   { key: 'reflect', order: 8, label: 'Reflect', tagline: 'Summary, cards & PDF' },
 ];
 
-export const BilingualNoteSchema = z.object({
-  hinglish: z.string().min(1),
-  marathi: z.string().min(1),
-});
-
 export const TextBlockSchema = z.object({
   id: z.string(),
   type: z.literal('text'),
   title: z.string().optional(),
   markdown: z.string().min(1),
   advancedMarkdown: z.string().optional(),
-  bilingualNote: BilingualNoteSchema.optional(),
 });
 
 export const VideoChapterSchema = z.object({
@@ -56,8 +49,7 @@ export const VideoBlockSchema = z.object({
   type: z.literal('video'),
   title: z.string(),
   provenance: z.enum(['curated_external', 'original_completed', 'planned_production']),
-  provider: z.enum(['youtube', 'storage', 'planned']),
-  youtubeId: z.string().optional(),
+  provider: z.enum(['storage', 'planned']),
   storageUrl: z.string().optional(),
   captionsUrl: z.string().optional(),
   sourceOrg: z.string(),
@@ -120,9 +112,16 @@ export const SimulationBlockSchema = z.object({
     'multimodal_pipeline_explorer',
     'agent_loop_stepper',
     'pattern_selector_matrix',
+    'decision_explorer',
   ]),
   instructions: z.string(),
   isIllustrativeSimulation: z.boolean().default(true),
+  decisions: z.array(z.object({
+    prompt: z.string(),
+    options: z.array(z.string()).min(2),
+    correctIndex: z.number().int().nonnegative(),
+    explanation: z.string(),
+  })).optional(),
 });
 
 export const CodingExerciseBlockSchema = z.object({

@@ -1,14 +1,14 @@
 # Submission status
 
-- **Available:** Modules 01–02, with 9 eight-stage lessons, 9 practical Python labs, 9 five-question quizzes, study materials, flashcards, downloadable PDF notes and 9 linked YouTube tutorials.
-- **Coming Soon:** Modules 03–30 and industry projects, unchanged.
-- **Video:** One original 720p course introduction with English captions and a YouTube Unlisted mirror option. The six existing lesson video scripts remain available as fallbacks; they are not rendered videos.
+- **Available:** Modules 01–30, with 93 eight-stage lessons, 93 practical Python labs, 93 five-question quizzes, study materials, flashcards, downloadable PDF notes and 93 interactive demonstrations.
+- **Completion:** Pass all 30 module finals to earn 1,000 XP and the AI Master achievement. Additional industry projects remain planned.
+- **Video:** The original local course introduction with English captions.
 - **Firebase:** Auth, enrollment, owner-only notes/reflections and transactional practice progress are ready for a Spark project. Server-verified checkpoint logic remains available in the existing Functions path. The Spark build does not require Functions, Storage, a paid API or billing.
-- **Deployment:** Use the organization’s own Firebase project and YouTube account. See [Firebase setup](FIREBASE_SETUP.md) and [Video production](VIDEO_PRODUCTION.md).
+
 
 ## Verification
 
-The submission build passed with Webpack bundle-size warnings. All 13 Node tests and four Firestore Rules tests passed. Chrome verified the local MP4 and captions, all nine Pyodide labs, and the lesson flow through quiz, Apply, and dashboard reload. The Auth/Firestore emulators also passed a two-account check for registration, Module 02 progress and note persistence, and account isolation. All nine lesson YouTube players reached playback in Chrome. Live production Firebase and the optional Unlisted mirror are pending owner-account configuration.
+
 
 Run these commands from the project root:
 

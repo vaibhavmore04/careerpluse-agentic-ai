@@ -1,37 +1,26 @@
 import { onCall, HttpsError } from 'firebase-functions/v2/https';
-import * as admin from 'firebase-admin';
+import { getApps, initializeApp } from 'firebase-admin/app';
+import { FieldValue, getFirestore } from 'firebase-admin/firestore';
 import {
   FunctionError,
   handleAskLessonTutor,
   handleCompleteLessonStage,
+  handleIssueCourseCertificate,
   handleSubmitLabPass,
   handleSubmitQuizAttempt,
   type StoreAdapter,
 } from './handlers';
 
-if (!admin.apps.length) {
-  admin.initializeApp();
+if (!getApps().length) {
+  initializeApp();
 }
 
-const db = admin.firestore();
+const db = getFirestore();
 
 const firestoreStore: StoreAdapter = {
   async getDoc(path) {
     const snap = await db.doc(path).get();
     return { exists: snap.exists, data: () => snap.data() };
-  },
-  async addDoc(collectionPath, data) {
-    await db.collection(collectionPath).add(data);
-  },
-  async hasPassedAttempt(collectionPath, uid, idField, targetId) {
-    const q = await db
-      .collection(collectionPath)
-      .where('uid', '==', uid)
-      .where(idField, '==', targetId)
-      .where('passed', '==', true)
-      .limit(1)
-      .get();
-    return !q.empty;
   },
   runTransaction(fn) {
     return db.runTransaction((tx) =>
@@ -47,7 +36,7 @@ const firestoreStore: StoreAdapter = {
     );
   },
   serverTimestamp() {
-    return admin.firestore.FieldValue.serverTimestamp();
+    return FieldValue.serverTimestamp();
   },
 };
 
@@ -81,4 +70,8 @@ export const askLessonTutor = onCall((request) =>
       process.env.GEMINI_API_KEY
     )
   )
+);
+
+export const issueCourseCertificate = onCall((request) =>
+  wrap(() => handleIssueCourseCertificate(request.auth?.uid ?? null, request.data, firestoreStore))
 );

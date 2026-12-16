@@ -8,7 +8,7 @@ import { Badge, Button, Card, cn } from '@/components/ui/Primitives';
 export function QuizRunner({ quizId, lessonId }: { quizId: string; lessonId: string }) {
   const { data: quizRes } = useQuizData(quizId);
   const quiz = quizRes.data;
-  const { backendMode, progress, submitQuiz } = useLearning();
+  const { backendMode, user, progress, submitQuiz, previewEnabled } = useLearning();
   const [answers, setAnswers] = useState<Record<string, number>>({});
   const [result, setResult] = useState<QuizGradeResult | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -43,7 +43,7 @@ export function QuizRunner({ quizId, lessonId }: { quizId: string; lessonId: str
   };
 
   return (
-    <Card className="p-6 space-y-5 border-blue-500/30">
+    <Card interaction="spotlight" reveal className="p-6 space-y-5 border-blue-500/30">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <div className="flex items-center gap-2">
@@ -51,7 +51,7 @@ export function QuizRunner({ quizId, lessonId }: { quizId: string; lessonId: str
             <h3 className="text-base font-bold text-ink-primary">{quiz.title}</h3>
           </div>
           <p className="mt-1 text-xs text-ink-muted">
-            {backendMode === 'firebase_emulator'
+            {previewEnabled ? 'Preview quiz · Results are not saved' : backendMode === 'firebase_emulator' && user
               ? (firebasePracticeMode ? 'Practice quiz · Results sync to your account' : 'Server-scored checkpoint')
               : 'Practice quiz · Results saved in this browser'}
           </p>
@@ -111,6 +111,7 @@ export function QuizRunner({ quizId, lessonId }: { quizId: string; lessonId: str
                       key={opt}
                       type="button"
                       disabled={Boolean(result)}
+                      aria-pressed={chosen}
                       onClick={() => setAnswers((prev) => ({ ...prev, [q.id]: optIdx }))}
                       className={cn(
                         'flex w-full items-center justify-between rounded-xl border px-3.5 py-2.5 text-left text-xs transition-colors',
@@ -158,7 +159,7 @@ export function QuizRunner({ quizId, lessonId }: { quizId: string; lessonId: str
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap gap-2">
           {!result ? (
-            <Button onClick={handleSubmit} disabled={!allAnswered || submitting}>
+            <Button magnetic onClick={handleSubmit} disabled={!allAnswered || submitting}>
               {submitting ? 'Grading...' : 'Submit Answers'}
             </Button>
           ) : (
@@ -174,7 +175,7 @@ export function QuizRunner({ quizId, lessonId }: { quizId: string; lessonId: str
             <Badge variant={result.passed ? 'emerald' : 'rose'}>
               Score: {result.score}% ({result.passed ? 'PASSED' : 'RETRY NEEDED'})
             </Badge>
-            {result.xpAwarded > 0 && <Badge variant="violet">+{result.xpAwarded} XP</Badge>}
+            {result.xpAwarded > 0 && <Badge className="learning-reward" variant="violet">+{result.xpAwarded} XP</Badge>}
             {result.weakTags.length > 0 && (
               <span className="text-xs font-medium text-amber-700 dark:text-amber-300">
                 Review: {result.weakTags.join(', ')}

@@ -16,9 +16,9 @@ export function CourseListingCard({ onEnroll, compact = false }: CourseCardProps
     '6 Phases • 30 Industry Modules',
     'LLMs, RAG, LangGraph, CrewAI & AutoGen',
     'Interactive Prompt, Agent & RAG Labs',
-    '500+ Practical Labs Target • 10+ Projects',
+    '93 Browser Python Labs • Guided Capstone',
     'Guardrails, MLOps & Cloud Deployment',
-    'English + Hinglish / मराठी Intuition',
+    'English',
   ];
 
   return (
@@ -28,7 +28,7 @@ export function CourseListingCard({ onEnroll, compact = false }: CourseCardProps
           <Sparkles className="h-3 w-3" />
           AI Engineering Academy
         </Badge>
-        <Badge variant="emerald">Modules 01–02 Available Now</Badge>
+        <Badge variant="emerald">Modules 01–30 Available Now</Badge>
       </div>
 
       <h3 className="mt-4 text-xl font-extrabold tracking-tight text-ink-primary">

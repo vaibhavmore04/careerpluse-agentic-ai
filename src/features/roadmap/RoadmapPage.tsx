@@ -1,6 +1,11 @@
-import { useMemo, useState } from 'react';
+import { BentoPanel } from '@/components/ui/PremiumMotion';
+import { COURSE_XP, getCourseProgress, moduleBudget } from '@content/modules/courseProgress';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
+import { motion, useReducedMotion } from 'framer-motion';
 import {
+  ArrowLeft,
+  ArrowRight,
   Bot,
   Brain,
   Briefcase,
@@ -17,27 +22,31 @@ import {
   Search,
   Shield,
   Sparkles,
+  Swords,
   Wrench,
+  Zap,
 } from 'lucide-react';
-import { useCourseManifest, useModuleLessons } from '@/hooks/useCurriculumData';
+import { useCourseManifest } from '@/hooks/useCurriculumData';
+import { getLessonsForModule } from '@/services/contentService';
 import { useLearning } from '@/services/learningStore';
 import { Badge, Button, Card, cn } from '@/components/ui/Primitives';
 
 const PHASE_ICONS = [Brain, Bot, Layers, Shield, Cpu, Briefcase];
 
 export function RoadmapPage() {
+  const reducedMotion = useReducedMotion();
   const { data: manifestRes } = useCourseManifest();
   const manifest = manifestRes.data;
-  const { data: mod1LessonsRes } = useModuleLessons('mod-01');
-  const mod1Lessons = mod1LessonsRes.data;
-  const { data: mod2LessonsRes } = useModuleLessons('mod-02');
-  const getLessons = (modId: string) =>
-    modId === 'mod-01' ? mod1Lessons : modId === 'mod-02' ? mod2LessonsRes.data : [];
-  const [searchParams] = useSearchParams();
-  const initialPhase = searchParams.get('phase') ?? 'all';
+  const [searchParams, setSearchParams] = useSearchParams();
+  const initialPhaseParam = searchParams.get('phase');
 
   const [viewMode, setViewMode] = useState<'journey' | 'detailed'>('journey');
-  const [selectedPhase, setSelectedPhase] = useState<string>(initialPhase);
+  const [activePhaseId, setActivePhaseId] = useState<string | null>(() => {
+    if (initialPhaseParam && initialPhaseParam !== 'all') {
+      return manifest.phases.some((p) => p.id === initialPhaseParam) ? initialPhaseParam : null;
+    }
+    return null;
+  });
   const [query, setQuery] = useState('');
   const [collapsedPhases, setCollapsedPhases] = useState<Record<string, boolean>>({
     'phase-2': true,
@@ -47,16 +56,23 @@ export function RoadmapPage() {
     'phase-6': true,
   });
   const [expandedModuleId, setExpandedModuleId] = useState<string>('mod-01');
-  const [journeyExpandedPhase, setJourneyExpandedPhase] = useState<string>(
-    initialPhase !== 'all' ? initialPhase : 'phase-1'
-  );
 
-  const { progress, enrollCourse } = useLearning();
+  useEffect(() => {
+    const param = searchParams.get('phase');
+    if (param && param !== 'all' && manifest.phases.some((p) => p.id === param)) {
+      setActivePhaseId(param);
+      setViewMode('journey');
+    }
+  }, [searchParams, manifest.phases]);
+
+  const { progress, enrollCourse, previewEnabled, setPreviewEnabled } = useLearning();
+  const { unlockedModuleIds, completedModuleIds } = getCourseProgress(progress);
+  const canOpen = (mod: { id: string; contentReadiness: string }) =>
+    mod.contentReadiness === 'complete' && (previewEnabled || unlockedModuleIds.includes(mod.id));
 
   const filteredPhases = useMemo(() => {
     const q = query.trim().toLowerCase();
     return manifest.phases
-      .filter((p) => selectedPhase === 'all' || p.id === selectedPhase)
       .map((phase) => ({
         ...phase,
         modules: phase.modules.filter(
@@ -69,13 +85,34 @@ export function RoadmapPage() {
         ),
       }))
       .filter((p) => p.modules.length > 0);
-  }, [manifest.phases, query, selectedPhase]);
+  }, [manifest.phases, query]);
 
   const totalTargetLabs = manifest.phases
     .flatMap((p) => p.modules)
     .reduce((sum, m) => sum + m.targetLabsCount, 0);
 
   const resumeHref = `/learn/${progress.currentModuleId || 'mod-01'}/${progress.currentLessonId || 'les-01-01'}`;
+
+  const activePhaseIndex = activePhaseId
+    ? manifest.phases.findIndex((p) => p.id === activePhaseId)
+    : -1;
+  const activePhase = activePhaseIndex >= 0 ? manifest.phases[activePhaseIndex] : null;
+  const prevPhase = activePhaseIndex > 0 ? manifest.phases[activePhaseIndex - 1] : null;
+  const nextPhase =
+    activePhaseIndex >= 0 && activePhaseIndex < manifest.phases.length - 1
+      ? manifest.phases[activePhaseIndex + 1]
+      : null;
+
+  const openPhaseDetail = (phaseId: string) => {
+    setActivePhaseId(phaseId);
+    setViewMode('journey');
+    setSearchParams({ phase: phaseId });
+  };
+
+  const backToAllPhases = () => {
+    setActivePhaseId(null);
+    setSearchParams({});
+  };
 
   const togglePhaseCollapse = (phaseId: string) => {
     setCollapsedPhases((prev) => ({ ...prev, [phaseId]: !prev[phaseId] }));
@@ -86,27 +123,41 @@ export function RoadmapPage() {
       {/* Header */}
       <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
         <div>
-          <Badge variant="violet">Interactive 6-Phase Curriculum</Badge>
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge variant="violet" shine>AI Mission Map</Badge>
+            <Badge variant="cyan">{unlockedModuleIds.length}/30 Modules Unlocked</Badge>
+            <Badge variant="emerald">{completedModuleIds.length}/30 Boss Battles Cleared</Badge>
+          </div>
           <h1 className="mt-2 text-3xl font-extrabold tracking-tight text-ink-primary">
             30-Module Agentic AI & GenAI Roadmap
           </h1>
           <p className="mt-1 text-sm text-ink-secondary">
-            6 Phases • 30 Modules • {totalTargetLabs}+ Target Practical Labs • 20–28 Weeks.
-            Modules 01–02 are Available Now; Modules 03–30 are Coming Soon.
+            6 Phases • 30 Modules • {totalTargetLabs} Coding Challenges • {COURSE_XP.toLocaleString()} XP.
+            Select any phase to inspect its 5 modules, mission path, and Boss Battles.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
+          {import.meta.env.DEV && (
+            <div className="flex flex-col gap-1">
+              <Button size="sm" variant={previewEnabled ? 'primary' : 'secondary'}
+                aria-pressed={previewEnabled} onClick={() => setPreviewEnabled(!previewEnabled)}>
+                Preview Mode
+              </Button>
+              {previewEnabled && <span role="status" className="text-xs text-ink-muted">On · Mission activity is not saved</span>}
+            </div>
+          )}
           <Link to={resumeHref}>
-            <Button size="sm">
+            <Button size="sm" magnetic>
               <Play className="h-3.5 w-3.5" />
-              Resume Learning
+              Resume Mission
             </Button>
           </Link>
 
           <div className="flex items-center gap-1 rounded-xl border border-line bg-surface-card p-1">
             <button
               type="button"
+              disabled={previewEnabled}
               onClick={() => enrollCourse('guided')}
               className={cn(
                 'rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-colors',
@@ -119,6 +170,7 @@ export function RoadmapPage() {
             </button>
             <button
               type="button"
+              disabled={previewEnabled}
               onClick={() => enrollCourse('fast_track')}
               className={cn(
                 'rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-colors',
@@ -126,7 +178,7 @@ export function RoadmapPage() {
                   ? 'bg-cyan-600 text-white'
                   : 'text-ink-secondary hover:bg-surface-subtle'
               )}
-              title="Browse any module freely without unlocking unearned lab/quiz completion"
+              title="Browse any syllabus; mission access still follows the same prerequisites"
             >
               Fast-Track Mode
             </button>
@@ -134,248 +186,459 @@ export function RoadmapPage() {
         </div>
       </div>
 
-      {/* View Switcher + Search + Jump-to-Phase */}
-      <div className="flex flex-col gap-4 rounded-2xl border border-line bg-surface-card p-4">
-        <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-          <div className="inline-flex rounded-xl border border-line bg-surface-base p-1 w-fit">
-            <button
-              type="button"
-              onClick={() => setViewMode('journey')}
-              className={cn(
-                'inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition-colors',
-                viewMode === 'journey'
-                  ? 'bg-violet-600 text-white'
-                  : 'text-ink-secondary hover:text-ink-primary'
-              )}
-            >
-              <GitBranch className="h-3.5 w-3.5" />
-              Visual Learning Journey
-            </button>
-            <button
-              type="button"
-              onClick={() => setViewMode('detailed')}
-              className={cn(
-                'inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition-colors',
-                viewMode === 'detailed'
-                  ? 'bg-violet-600 text-white'
-                  : 'text-ink-secondary hover:text-ink-primary'
-              )}
-            >
-              <List className="h-3.5 w-3.5" />
-              Detailed Curriculum List
-            </button>
-          </div>
-
-          <div className="relative w-full md:w-80">
-            <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-ink-muted" />
-            <input
-              type="text"
-              value={query}
-              onChange={(e) => {
-                setQuery(e.target.value);
-                if (e.target.value.trim()) {
-                  setViewMode('detailed');
-                  setCollapsedPhases({});
-                }
-              }}
-              placeholder="Search topic or tool (LangGraph, RAG, LoRA)..."
-              className="w-full rounded-xl border border-line bg-surface-base py-2 pl-9 pr-3 text-xs text-ink-primary placeholder:text-ink-muted focus:border-violet-500 focus:outline-none"
-            />
-          </div>
-        </div>
-
-        {/* Jump-to-Phase Pills */}
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-[11px] font-bold uppercase tracking-wider text-ink-muted">
-            Jump to Phase:
-          </span>
+      {/* View Switcher + Search Bar */}
+      <div className="flex flex-col gap-3 rounded-2xl border border-line bg-surface-card p-4 md:flex-row md:items-center md:justify-between">
+        <div className="inline-flex rounded-xl border border-line bg-surface-base p-1 w-fit">
           <button
             type="button"
-            onClick={() => setSelectedPhase('all')}
+            onClick={() => setViewMode('journey')}
             className={cn(
-              'rounded-lg border px-2.5 py-1 text-xs font-semibold transition-colors',
-              selectedPhase === 'all'
-                ? 'border-violet-500 bg-violet-500/15 text-violet-700 dark:text-violet-300'
-                : 'border-line bg-surface-base text-ink-secondary hover:bg-surface-subtle'
+              'inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition-colors',
+              viewMode === 'journey'
+                ? 'bg-violet-600 text-white'
+                : 'text-ink-secondary hover:text-ink-primary'
             )}
           >
-            All 6 Phases
+            <GitBranch className="h-3.5 w-3.5" />
+            Visual Learning Journey
           </button>
-          {manifest.phases.map((p) => (
-            <button
-              key={p.id}
-              type="button"
-              onClick={() => {
-                setSelectedPhase(p.id);
-                setJourneyExpandedPhase(p.id);
-                setCollapsedPhases((prev) => ({ ...prev, [p.id]: false }));
-              }}
-              className={cn(
-                'rounded-lg border px-2.5 py-1 text-xs font-semibold transition-colors',
-                selectedPhase === p.id
-                  ? 'border-violet-500 bg-violet-500/15 text-violet-700 dark:text-violet-300'
-                  : 'border-line bg-surface-base text-ink-secondary hover:bg-surface-subtle'
-              )}
-            >
-              P{p.number}: {p.title}
-            </button>
-          ))}
+          <button
+            type="button"
+            onClick={() => setViewMode('detailed')}
+            className={cn(
+              'inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition-colors',
+              viewMode === 'detailed'
+                ? 'bg-violet-600 text-white'
+                : 'text-ink-secondary hover:text-ink-primary'
+            )}
+          >
+            <List className="h-3.5 w-3.5" />
+            Detailed Mission Index
+          </button>
+        </div>
+
+        <div className="relative w-full md:w-80">
+          <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-ink-muted" />
+          <input
+            type="text"
+            value={query}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              if (e.target.value.trim()) {
+                setViewMode('detailed');
+                setCollapsedPhases({});
+              }
+            }}
+            placeholder="Search topic or tool (LangGraph, RAG, LoRA)..."
+            className="w-full rounded-xl border border-line bg-surface-base py-2 pl-9 pr-3 text-xs text-ink-primary placeholder:text-ink-muted focus:border-violet-500 focus:outline-none"
+          />
         </div>
       </div>
 
-      {/* VIEW 1: Visual Learning Journey */}
-      {viewMode === 'journey' && (
-        <div className="relative space-y-6 before:hidden md:before:block md:before:absolute md:before:left-7 md:before:top-8 md:before:bottom-8 md:before:w-0.5 md:before:bg-line">
-          {filteredPhases.map((phase, pIdx) => {
+      {/* LEVEL 1: 3x2 Phase Overview Grid */}
+      {viewMode === 'journey' && !activePhase && (
+        <motion.div
+          key="phase-grid-overview"
+          initial={reducedMotion ? false : { opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.25 }}
+          className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3"
+        >
+          {manifest.phases.map((phase, pIdx) => {
             const Icon = PHASE_ICONS[pIdx % PHASE_ICONS.length];
-            const isExpanded = journeyExpandedPhase === phase.id;
-            const availableMods = phase.modules.filter((m) => m.contentReadiness === 'complete');
-            const mod1Lessons = availableMods.flatMap((m) => getLessons(m.id));
-            const completedMod1 = mod1Lessons.filter((l) =>
+            const phaseXp = phase.modules.reduce((sum, m) => sum + moduleBudget(m.number), 0);
+            const phaseLessons = phase.modules.flatMap((m) => getLessonsForModule(m.id));
+            const phaseCompleted = phaseLessons.filter((l) =>
               progress.completedLessonIds.includes(l.id)
             ).length;
+            const phaseUnlocked = phase.modules.some((m) => canOpen(m));
+            const phaseCleared = phase.modules.every((m) => completedModuleIds.includes(m.id));
+            const phaseCurrent = phase.modules.some(
+              (m) => m.id === progress.currentModuleId && !completedModuleIds.includes(m.id)
+            );
+            const phasePct = phaseLessons.length > 0 ? Math.round((phaseCompleted / phaseLessons.length) * 100) : 0;
 
             return (
-              <div key={phase.id} className="relative md:pl-16">
-                <div
+              <motion.div
+                key={phase.id}
+                whileHover={reducedMotion ? undefined : { y: -4, scale: 1.015 }}
+                transition={{ type: 'spring', stiffness: 300, damping: 24 }}
+              >
+                <Card
+                  interaction="tilt"
                   className={cn(
-                    'hidden md:flex absolute left-2 top-5 h-11 w-11 items-center justify-center rounded-2xl border-2 shadow-sm',
-                    availableMods.length > 0
-                      ? 'border-violet-500 bg-violet-600 text-white'
-                      : 'border-line-strong bg-surface-card text-ink-secondary'
+                    'flex h-full flex-col justify-between p-6 space-y-5 cursor-pointer transition-all',
+                    phaseCleared
+                      ? 'border-emerald-500/40 bg-emerald-500/5'
+                      : phaseCurrent
+                        ? 'border-violet-500 shadow-md'
+                        : phaseUnlocked
+                          ? 'border-cyan-500/40'
+                          : 'border-line'
                   )}
                 >
-                  <Icon className="h-5 w-5" />
-                </div>
-
-                <Card className="p-6 space-y-4">
-                  <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                    <div className="space-y-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <Badge variant={phase.accentColor}>
-                          Phase {phase.number} • {phase.weeksRange}
-                        </Badge>
-                        <Badge variant={availableMods.length > 0 ? 'emerald' : 'default'}>
-                          {availableMods.length > 0
-                            ? `${availableMods.length}/5 Modules Available Now`
-                            : 'Coming Soon'}
-                        </Badge>
-                      </div>
-                      <h2 className="text-xl font-extrabold text-ink-primary">{phase.title}</h2>
-                      <p className="text-xs leading-relaxed text-ink-secondary">{phase.subtitle}</p>
-                    </div>
-
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      onClick={() => setJourneyExpandedPhase(isExpanded ? '' : phase.id)}
-                    >
-                      {isExpanded ? 'Hide Modules' : `Inspect ${phase.modules.length} Modules`}
-                      {isExpanded ? (
-                        <ChevronDown className="h-4 w-4" />
-                      ) : (
-                        <ChevronRight className="h-4 w-4" />
-                      )}
-                    </Button>
-                  </div>
-
-                  {/* Actual Progress + Skills + Project Milestone */}
-                  <div className="grid gap-3 rounded-xl border border-line bg-surface-subtle p-4 md:grid-cols-3">
-                    <div>
-                      <div className="text-[11px] font-bold uppercase text-ink-muted">
-                        Actual Phase Progress
-                      </div>
-                      <div className="mt-1 text-xs font-bold text-ink-primary">
-                        {mod1Lessons.length > 0
-                          ? `${completedMod1} / ${mod1Lessons.length} Lessons Completed`
-                          : '0 / 0 Available Yet'}
-                      </div>
-                    </div>
-                    <div>
-                      <div className="text-[11px] font-bold uppercase text-ink-muted">
-                        Skills Acquired
-                      </div>
-                      <div className="mt-1 flex flex-wrap gap-1">
-                        {phase.skillsAcquired.slice(0, 3).map((sk) => (
-                          <span
-                            key={sk}
-                            className="rounded bg-surface-card px-1.5 py-0.5 text-[11px] text-ink-primary border border-line"
-                          >
-                            {sk}
-                          </span>
-                        ))}
-                      </div>
-                    </div>
-                    <div>
-                      <div className="text-[11px] font-bold uppercase text-ink-muted">
-                        Project Milestone
-                      </div>
-                      <div className="mt-1 text-xs font-semibold text-ink-primary">
-                        {phase.projectMilestone}
-                      </div>
-                    </div>
-                  </div>
-
-                  {isExpanded && (
-                    <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3 pt-2">
-                      {phase.modules.map((mod) => (
+                  <button
+                    type="button"
+                    onClick={() => openPhaseDetail(phase.id)}
+                    className="flex flex-1 flex-col justify-between space-y-5 text-left focus:outline-none"
+                  >
+                    <div className="space-y-4 w-full">
+                      <div className="flex items-start justify-between gap-3">
                         <div
-                          key={mod.id}
-                          className="flex flex-col justify-between rounded-xl border border-line bg-surface-base p-4 space-y-3"
+                          className={cn(
+                            'flex h-12 w-12 items-center justify-center rounded-2xl border-2 shadow-sm transition-all',
+                            phaseCleared
+                              ? 'border-emerald-400 bg-emerald-600 text-white'
+                              : phaseCurrent || phaseUnlocked
+                                ? 'border-violet-400 bg-violet-600 text-white'
+                                : 'border-line-strong bg-surface-subtle text-ink-secondary'
+                          )}
                         >
-                          <div>
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="font-mono text-xs font-bold text-violet-600 dark:text-violet-300">
-                                Module {String(mod.number).padStart(2, '0')}
-                              </span>
-                              <Badge
-                                variant={mod.contentReadiness === 'complete' ? 'emerald' : 'default'}
-                              >
-                                {mod.contentReadiness === 'complete'
-                                  ? 'Available Now'
-                                  : 'Coming Soon'}
-                              </Badge>
-                            </div>
-                            <h3 className="mt-1.5 text-sm font-bold text-ink-primary">
-                              {mod.title}
-                            </h3>
-                            <p className="mt-1 text-xs text-ink-secondary line-clamp-2">
-                              {mod.summary}
-                            </p>
-                          </div>
+                          {phaseCleared ? <CheckCircle2 className="h-5 w-5" /> : <Icon className="h-5 w-5" />}
+                        </div>
 
-                          {mod.contentReadiness === 'complete' ? (
-                            <Link to="/learn/mod-01/les-01-01">
-                              <Button size="sm" className="w-full">
-                                Open Module 01
+                        <div className="flex flex-wrap items-center justify-end gap-1.5">
+                          <Badge variant="violet">{phaseXp} XP</Badge>
+                          <Badge
+                            shine={phaseCurrent || phaseCleared}
+                            variant={phaseCleared ? 'emerald' : phaseCurrent ? 'violet' : phaseUnlocked ? 'cyan' : 'default'}
+                          >
+                            {phaseCleared ? (
+                              'Completed'
+                            ) : phaseCurrent ? (
+                              'Current'
+                            ) : phaseUnlocked ? (
+                              previewEnabled ? 'Preview' : 'Unlocked'
+                            ) : (
+                              <span className="inline-flex items-center gap-1">
+                                <Lock className="h-3 w-3" /> Locked
+                              </span>
+                            )}
+                          </Badge>
+                        </div>
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <div className="font-mono text-[11px] font-bold uppercase tracking-wider text-violet-600 dark:text-violet-300">
+                          Phase {phase.number} • {phase.weeksRange}
+                        </div>
+                        <h2 className="text-lg font-extrabold text-ink-primary leading-snug">
+                          {phase.title}
+                        </h2>
+                        <p className="text-xs leading-relaxed text-ink-secondary line-clamp-2">
+                          {phase.subtitle}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="w-full space-y-3 border-t border-line pt-4">
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="font-semibold text-ink-secondary">
+                            {phaseCompleted}/{phaseLessons.length} Missions
+                          </span>
+                          <span className="font-mono font-bold text-ink-primary">{phasePct}%</span>
+                        </div>
+                        <div className="h-2 w-full overflow-hidden rounded-full bg-surface-subtle">
+                          <div
+                            className={cn(
+                              'h-full rounded-full transition-all duration-500',
+                              phaseCleared
+                                ? 'bg-emerald-500'
+                                : 'bg-gradient-to-r from-violet-600 to-cyan-500'
+                            )}
+                            style={{ width: `${phasePct}%` }}
+                          />
+                        </div>
+                      </div>
+
+                      <div className="flex items-center justify-between text-xs font-bold text-violet-600 dark:text-violet-300">
+                        <span>{phase.modules.length} Modules</span>
+                        <span className="inline-flex items-center gap-1">
+                          Open Phase {phase.number} <ArrowRight className="h-3.5 w-3.5" />
+                        </span>
+                      </div>
+                    </div>
+                  </button>
+                </Card>
+              </motion.div>
+            );
+          })}
+        </motion.div>
+      )}
+
+      {/* LEVEL 2: Dedicated Phase Detail View */}
+      {viewMode === 'journey' && activePhase && (() => {
+        const Icon = PHASE_ICONS[activePhaseIndex % PHASE_ICONS.length];
+        const phaseXp = activePhase.modules.reduce((sum, m) => sum + moduleBudget(m.number), 0);
+        const phaseLessons = activePhase.modules.flatMap((m) => getLessonsForModule(m.id));
+        const phaseCompleted = phaseLessons.filter((l) =>
+          progress.completedLessonIds.includes(l.id)
+        ).length;
+        const phaseUnlocked = activePhase.modules.some((m) => canOpen(m));
+        const phaseCleared = activePhase.modules.every((m) => completedModuleIds.includes(m.id));
+        const phasePct = phaseLessons.length > 0 ? Math.round((phaseCompleted / phaseLessons.length) * 100) : 0;
+
+        return (
+          <motion.div
+            key={activePhase.id}
+            initial={reducedMotion ? false : { opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.25 }}
+            className="space-y-6"
+          >
+            {/* Navigation Bar: Back to All Phases + Previous/Next Phase */}
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <Button size="sm" variant="secondary" onClick={backToAllPhases}>
+                <ArrowLeft className="h-3.5 w-3.5" />
+                Back to All Phases
+              </Button>
+
+              <div className="flex items-center gap-2">
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  disabled={!prevPhase}
+                  onClick={() => prevPhase && openPhaseDetail(prevPhase.id)}
+                >
+                  <ArrowLeft className="h-3.5 w-3.5" />
+                  Previous Phase
+                </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  disabled={!nextPhase}
+                  onClick={() => nextPhase && openPhaseDetail(nextPhase.id)}
+                >
+                  Next Phase
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </Button>
+              </div>
+            </div>
+
+            {/* Phase Summary & Metadata */}
+            <Card interaction="spotlight" className="p-6 space-y-5">
+              <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
+                <div className="flex items-start gap-4">
+                  <div
+                    className={cn(
+                      'flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl border-2 shadow-sm',
+                      phaseCleared
+                        ? 'border-emerald-400 bg-emerald-600 text-white'
+                        : phaseUnlocked
+                          ? 'border-violet-400 bg-violet-600 text-white mission-node-pulse'
+                          : 'border-line-strong bg-surface-subtle text-ink-secondary'
+                    )}
+                  >
+                    <Icon className="h-6 w-6" />
+                  </div>
+                  <div className="space-y-1.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Badge variant={activePhase.accentColor} shine>
+                        Phase {activePhase.number} • {activePhase.weeksRange}
+                      </Badge>
+                      <Badge variant="violet">{phaseXp} XP</Badge>
+                      <Badge variant={phaseCleared ? 'emerald' : phaseUnlocked ? 'cyan' : 'default'}>
+                        {phaseCleared ? 'Phase Completed' : phaseUnlocked ? 'Unlocked' : 'Locked · Inspection Mode'}
+                      </Badge>
+                    </div>
+                    <h2 className="text-2xl font-extrabold text-ink-primary">{activePhase.title}</h2>
+                    <p className="text-sm leading-relaxed text-ink-secondary">{activePhase.subtitle}</p>
+                  </div>
+                </div>
+              </div>
+
+              {!phaseUnlocked && (
+                <div className="flex items-center gap-2.5 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-xs text-ink-primary">
+                  <Lock className="h-4 w-4 shrink-0 text-amber-500" />
+                  <span>
+                    You are inspecting a locked phase. Complete earlier modules and their Boss Battles in order to unlock these lessons (or enable Preview Mode in development).
+                  </span>
+                </div>
+              )}
+
+              <div className="grid gap-4 rounded-xl border border-line bg-surface-subtle p-4 md:grid-cols-3">
+                <div>
+                  <div className="flex items-center justify-between text-[11px] font-bold uppercase text-ink-muted">
+                    <span>Phase Progress</span>
+                    <span className="font-mono">{phasePct}%</span>
+                  </div>
+                  <div className="mt-1 text-xs font-bold text-ink-primary">
+                    {phaseCompleted} / {phaseLessons.length} Missions Cleared
+                  </div>
+                  <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-surface-card">
+                    <div
+                      className="h-full rounded-full bg-gradient-to-r from-violet-600 to-cyan-500 transition-all duration-500"
+                      style={{ width: `${phasePct}%` }}
+                    />
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[11px] font-bold uppercase text-ink-muted">Skills Acquired</div>
+                  <div className="mt-1.5 flex flex-wrap gap-1.5">
+                    {activePhase.skillsAcquired.map((sk) => (
+                      <span
+                        key={sk}
+                        className="rounded-md border border-line bg-surface-card px-2 py-0.5 text-[11px] font-medium text-ink-primary"
+                      >
+                        {sk}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[11px] font-bold uppercase text-ink-muted">Phase Milestone</div>
+                  <div className="mt-1.5 text-xs font-semibold text-ink-primary">
+                    {activePhase.projectMilestone}
+                  </div>
+                </div>
+              </div>
+            </Card>
+
+            {/* Connected Mission Path for All 5 Modules */}
+            <div className="relative pl-6 sm:pl-8 space-y-4">
+              {activePhase.modules.map((mod, mIdx) => {
+                const unlocked = canOpen(mod);
+                const completed = completedModuleIds.includes(mod.id);
+                const modLessons = getLessonsForModule(mod.id);
+                const modDone = modLessons.filter((l) =>
+                  progress.completedLessonIds.includes(l.id)
+                ).length;
+                const isCurrent = mod.id === progress.currentModuleId && unlocked && !completed;
+                const isLast = mIdx === activePhase.modules.length - 1;
+                const nextMod = activePhase.modules[mIdx + 1];
+                const nextUnlocked = nextMod ? canOpen(nextMod) : false;
+                const nextLessonToOpen =
+                  modLessons.find((l) => !progress.completedLessonIds.includes(l.id)) ??
+                  modLessons[0];
+
+                return (
+                  <motion.div
+                    key={mod.id}
+                    initial={reducedMotion ? false : { opacity: 0, x: -8 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    transition={{ duration: 0.24, delay: reducedMotion ? 0 : mIdx * 0.04 }}
+                    className="relative"
+                  >
+                    {!isLast && (
+                      <div
+                        aria-hidden="true"
+                        className={cn(
+                          'absolute -left-6 sm:-left-8 top-10 bottom-[-22px] w-0.5 translate-x-[15px]',
+                          completed && nextUnlocked
+                            ? 'bg-gradient-to-b from-emerald-500 to-cyan-400'
+                            : isCurrent || unlocked
+                              ? 'bg-gradient-to-b from-violet-500/80 to-line-strong'
+                              : 'bg-line'
+                        )}
+                      />
+                    )}
+
+                    <div
+                      aria-hidden="true"
+                      className={cn(
+                        'absolute -left-6 sm:-left-8 top-5 flex h-8 w-8 items-center justify-center rounded-full border-2 text-xs font-extrabold',
+                        completed
+                          ? 'border-emerald-400 bg-emerald-600 text-white'
+                          : isCurrent
+                            ? 'border-violet-400 bg-violet-600 text-white mission-node-pulse'
+                            : unlocked
+                              ? 'border-cyan-400 bg-cyan-600 text-white'
+                              : 'border-line-strong bg-surface-card text-ink-muted'
+                      )}
+                    >
+                      {completed ? (
+                        <CheckCircle2 className="h-4 w-4" />
+                      ) : unlocked ? (
+                        <span>{String(mod.number).padStart(2, '0')}</span>
+                      ) : (
+                        <Lock className="h-3.5 w-3.5" />
+                      )}
+                    </div>
+
+                    <Card
+                      interaction="tilt"
+                      className={cn(
+                        'p-5 space-y-4 transition-all',
+                        completed
+                          ? 'border-emerald-500/40 bg-emerald-500/5'
+                          : isCurrent
+                            ? 'border-violet-500 shadow-md'
+                            : unlocked
+                              ? 'border-cyan-500/40'
+                              : 'border-line bg-surface-base/80'
+                      )}
+                    >
+                      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                        <div className="space-y-1.5">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-mono text-xs font-bold text-violet-600 dark:text-violet-300">
+                              Module {String(mod.number).padStart(2, '0')} • {moduleBudget(mod.number)} XP
+                            </span>
+                            <Badge variant={completed ? 'emerald' : isCurrent ? 'violet' : unlocked ? 'cyan' : 'default'}>
+                              {completed
+                                ? 'Completed'
+                                : isCurrent
+                                  ? previewEnabled ? 'Preview · Current' : 'Current'
+                                  : unlocked
+                                    ? previewEnabled ? 'Preview' : 'Unlocked'
+                                    : 'Locked'}
+                            </Badge>
+                            <Badge variant={completed ? 'emerald' : 'amber'}>
+                              <Swords className="h-3 w-3" />
+                              {completed ? 'Boss Battle Cleared' : 'Boss Battle Assessment'}
+                            </Badge>
+                          </div>
+                          <h3 className="text-lg font-bold text-ink-primary">{mod.title}</h3>
+                          <p className="text-xs leading-relaxed text-ink-secondary">{mod.summary}</p>
+                        </div>
+
+                        <div className="shrink-0">
+                          {unlocked && nextLessonToOpen ? (
+                            <Link to={`/learn/${mod.id}/${nextLessonToOpen.id}`}>
+                              <Button size="sm" magnetic variant={isCurrent ? 'primary' : 'secondary'}>
+                                <Play className="h-3.5 w-3.5" />
+                                {completed ? 'Review Module' : modDone > 0 ? 'Resume' : 'Start'}
                               </Button>
                             </Link>
                           ) : (
-                            <Button
-                              size="sm"
-                              variant="secondary"
-                              className="w-full"
-                              onClick={() => {
-                                setViewMode('detailed');
-                                setCollapsedPhases((prev) => ({ ...prev, [phase.id]: false }));
-                                setExpandedModuleId(mod.id);
-                              }}
-                            >
-                              View Syllabus Topics
-                            </Button>
+                            <Badge variant="default">
+                              <Lock className="h-3 w-3" />
+                              Requires Module {String(mod.number - 1).padStart(2, '0')} Boss Battle
+                            </Badge>
                           )}
                         </div>
-                      ))}
-                    </div>
-                  )}
-                </Card>
-              </div>
-            );
-          })}
-        </div>
-      )}
+                      </div>
 
-      {/* VIEW 2: Detailed Curriculum List */}
+                      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-3 text-xs">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {mod.topics.slice(0, 4).map((t) => (
+                            <span
+                              key={t}
+                              className="rounded-md border border-line bg-surface-subtle px-2 py-0.5 text-[11px] text-ink-secondary"
+                            >
+                              {t}
+                            </span>
+                          ))}
+                        </div>
+                        <div className="flex items-center gap-3 font-semibold text-ink-muted">
+                          <span className="inline-flex items-center gap-1">
+                            <Zap className="h-3.5 w-3.5 text-violet-500" />
+                            {modDone}/{modLessons.length} Missions
+                          </span>
+                          <span>{mod.targetLabsCount} Challenges</span>
+                        </div>
+                      </div>
+                    </Card>
+                  </motion.div>
+                );
+              })}
+            </div>
+          </motion.div>
+        );
+      })()}
+
+      {/* VIEW 2: Detailed Mission Index (Search & Full Syllabus) */}
       {viewMode === 'detailed' && (
         <div className="space-y-6">
           {filteredPhases.map((phase) => {
@@ -406,15 +669,20 @@ export function RoadmapPage() {
                   <div className="space-y-3 pl-2 sm:pl-4">
                     {phase.modules.map((mod) => {
                       const expanded = expandedModuleId === mod.id;
-                      const lessons = getLessons(mod.id);
+                      const lessons = getLessonsForModule(mod.id);
+                      const unlocked = canOpen(mod);
+                      const done = completedModuleIds.includes(mod.id);
+                      const isCurrent = mod.id === progress.currentModuleId && unlocked && !done;
                       const completedInMod = lessons.filter((l) =>
                         progress.completedLessonIds.includes(l.id)
                       ).length;
 
                       return (
-                        <Card key={mod.id} className="overflow-hidden">
+                        <Card key={mod.id} interaction="spotlight" className="overflow-hidden">
                           <button
                             type="button"
+                            aria-expanded={expanded}
+                            aria-controls={`module-bento-${mod.id}`}
                             onClick={() => setExpandedModuleId(expanded ? '' : mod.id)}
                             className="flex w-full items-center justify-between gap-4 p-5 text-left hover:bg-surface-subtle/60 transition-colors"
                           >
@@ -422,9 +690,13 @@ export function RoadmapPage() {
                               <div
                                 className={cn(
                                   'flex h-11 w-11 shrink-0 items-center justify-center rounded-xl font-mono text-sm font-extrabold',
-                                  mod.contentReadiness === 'complete'
-                                    ? 'bg-violet-600 text-white'
-                                    : 'border border-line bg-surface-subtle text-ink-primary'
+                                  done
+                                    ? 'bg-emerald-600 text-white'
+                                    : isCurrent
+                                      ? 'bg-violet-600 text-white mission-node-pulse'
+                                      : unlocked
+                                        ? 'bg-cyan-600 text-white'
+                                        : 'border border-line bg-surface-subtle text-ink-primary'
                                 )}
                               >
                                 M{String(mod.number).padStart(2, '0')}
@@ -434,10 +706,13 @@ export function RoadmapPage() {
                                   <h3 className="text-base font-bold text-ink-primary">
                                     {mod.title}
                                   </h3>
-                                  {mod.contentReadiness === 'complete' ? (
-                                    <Badge variant="emerald">
+                                  <Badge variant="violet">{moduleBudget(mod.number)} XP</Badge>
+                                  {mod.contentReadiness === 'complete' && !unlocked ? (
+                                    <Badge variant="default"><Lock className="h-3 w-3" /> Locked</Badge>
+                                  ) : mod.contentReadiness === 'complete' ? (
+                                    <Badge variant={done ? 'emerald' : isCurrent ? 'violet' : 'cyan'}>
                                       <Sparkles className="h-3 w-3" />
-                                      Available Now ({completedInMod}/{lessons.length} Lessons)
+                                      {done ? 'Completed' : isCurrent ? 'Current' : previewEnabled ? 'Preview' : 'Unlocked'} ({completedInMod}/{lessons.length} Missions)
                                     </Badge>
                                   ) : (
                                     <Badge variant="default">Coming Soon</Badge>
@@ -459,7 +734,7 @@ export function RoadmapPage() {
 
                             <div className="flex shrink-0 items-center gap-3">
                               <span className="hidden sm:inline text-xs font-semibold text-ink-muted">
-                                {mod.targetLabsCount} target labs
+                                {mod.targetLabsCount} challenges
                               </span>
                               {expanded ? (
                                 <ChevronDown className="h-5 w-5 text-ink-muted" />
@@ -469,7 +744,7 @@ export function RoadmapPage() {
                             </div>
                           </button>
 
-                          {expanded && (
+                          <BentoPanel open={expanded} id={`module-bento-${mod.id}`}>
                             <div className="border-t border-line bg-surface-subtle/40 p-5 space-y-4">
                               <div className="flex flex-wrap items-center justify-between gap-2">
                                 <div className="flex flex-wrap items-center gap-2 text-xs text-ink-secondary">
@@ -484,30 +759,31 @@ export function RoadmapPage() {
                                     </span>
                                   ))}
                                 </div>
-                                {mod.contentReadiness === 'complete' && (
+                                {mod.contentReadiness === 'complete' && unlocked && (
                                   <Link to={`/learn/${mod.id}/${lessons[0]?.id ?? mod.chapters[0]?.lessons[0]?.id}`}>
                                     <Button size="sm">
                                       <Play className="h-3.5 w-3.5" />
-                                      Open Module {String(mod.number).padStart(2, '0')}
+                                      Launch Module {String(mod.number).padStart(2, '0')}
                                     </Button>
                                   </Link>
                                 )}
                               </div>
 
-                              {lessons.length > 0 ? (
+                              {lessons.length > 0 && !unlocked ? (
+                                <p className="flex items-center gap-2 text-sm text-ink-secondary">
+                                  <Lock className="h-4 w-4" /> Complete Module {String(mod.number - 1).padStart(2, '0')} and defeat its Boss Battle to unlock these missions.
+                                </p>
+                              ) : lessons.length > 0 ? (
                                 <div className="space-y-4">
                                   {mod.chapters.map((chap) => (
                                     <div key={chap.id} className="space-y-2">
                                       <div className="text-xs font-bold uppercase tracking-wider text-ink-muted">
-                                        Chapter {chap.order}: {chap.title}
+                                        Sector {chap.order}: {chap.title}
                                       </div>
                                       <div className="grid gap-2">
                                         {chap.lessons.map((les) => {
-                                          const isDone = progress.completedLessonIds.includes(
-                                            les.id
-                                          );
-                                          const stagesDone =
-                                            progress.stageProgressMap[les.id]?.length ?? 0;
+                                          const isDone = progress.completedLessonIds.includes(les.id);
+                                          const stagesDone = progress.stageProgressMap[les.id]?.length ?? 0;
                                           return (
                                             <Link
                                               key={les.id}
@@ -522,22 +798,19 @@ export function RoadmapPage() {
                                                 )}
                                                 <div>
                                                   <div className="text-sm font-bold text-ink-primary">
-                                                    {les.order}. {les.title}
+                                                    Mission {les.order}: {les.title}
                                                   </div>
                                                   <div className="mt-0.5 flex items-center gap-3 text-xs text-ink-muted">
                                                     <span className="inline-flex items-center gap-1">
                                                       <Clock className="h-3 w-3" />
                                                       {les.estimatedMinutes} mins
                                                     </span>
-                                                    <span>8-Stage Loop: {stagesDone}/8</span>
+                                                    <span>Mission Loop: {stagesDone}/8</span>
                                                   </div>
                                                 </div>
                                               </div>
-                                              <Button
-                                                size="sm"
-                                                variant={isDone ? 'secondary' : 'primary'}
-                                              >
-                                                {isDone ? 'Review' : 'Start'}
+                                              <Button size="sm" variant={isDone ? 'secondary' : 'primary'}>
+                                                {isDone ? 'Replay' : 'Deploy'}
                                               </Button>
                                             </Link>
                                           );
@@ -546,18 +819,9 @@ export function RoadmapPage() {
                                     </div>
                                   ))}
                                 </div>
-                              ) : (
-                                <div className="flex items-center gap-3 rounded-xl border border-line bg-surface-card p-4 text-xs text-ink-secondary">
-                                  <Lock className="h-4 w-4 shrink-0 text-ink-muted" />
-                                  <span>
-                                    Coming Soon — Full lessons, guided labs, and assessments for
-                                    Module {String(mod.number).padStart(2, '0')} are scheduled in
-                                    upcoming curriculum phases.
-                                  </span>
-                                </div>
-                              )}
+                              ) : null}
                             </div>
-                          )}
+                          </BentoPanel>
                         </Card>
                       );
                     })}

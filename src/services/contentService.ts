@@ -1,3 +1,4 @@
+import { FINAL_ANSWER_KEYS, FINAL_QUIZZES } from '@content/modules/finalAssessments';
 import { collection, doc, getDoc, getDocs, orderBy, query, where } from 'firebase/firestore';
 import { COURSE_MANIFEST } from '@content/manifest/courseManifest';
 import { COURSE_MEDIA_CATALOG, type CourseMediaCatalog } from '@content/media/mediaCatalog';
@@ -53,11 +54,11 @@ export function getLabById(labId: string): LabDefinition | undefined {
 }
 
 export function getQuizById(quizId: string): QuizDefinition | undefined {
-  return AVAILABLE_QUIZZES[quizId];
+  return FINAL_QUIZZES[quizId] ?? AVAILABLE_QUIZZES[quizId];
 }
 
 export function getLocalAnswerKey(quizId: string): QuizAnswerKey | undefined {
-  return AVAILABLE_ANSWER_KEYS[quizId];
+  return FINAL_ANSWER_KEYS[quizId] ?? AVAILABLE_ANSWER_KEYS[quizId];
 }
 
 export function getVideoPackageById(packageId: string): VideoProductionPackage | undefined {
@@ -81,7 +82,16 @@ export async function fetchCourseManifest(): Promise<{
       const { firestore } = getFirebaseBridge();
       const snap = await getDoc(doc(firestore, 'course_manifests/agentic-genai-master'));
       if (snap.exists()) {
-        return { data: snap.data() as CourseManifest, source: 'firestore' };
+        const cloud = snap.data() as CourseManifest;
+        const published = new Map(getAllModules().filter((module) => module.contentReadiness === 'complete')
+          .map((module) => [module.id, module]));
+        // An older seed must not hide lessons supported by the running app.
+        const phases = cloud.phases.map((phase) => ({
+          ...phase,
+          modules: phase.modules.map((module) =>
+            module.contentReadiness === 'complete' ? module : published.get(module.id) ?? module),
+        }));
+        return { data: { ...cloud, phases }, source: 'firestore' };
       }
     } catch {
       // Fall back cleanly if emulator not seeded yet
@@ -143,6 +153,7 @@ export async function fetchQuizById(quizId: string): Promise<{
   data: QuizDefinition | undefined;
   source: 'firestore' | 'local_fallback';
 }> {
+  if (FINAL_QUIZZES[quizId]) return { data: FINAL_QUIZZES[quizId], source: 'local_fallback' };
   if (await shouldUseFirestoreRuntime()) {
     try {
       const { firestore } = getFirebaseBridge();

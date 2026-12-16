@@ -3,6 +3,8 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from 'react';
@@ -26,16 +28,13 @@ import {
 import { httpsCallable } from 'firebase/functions';
 import type { LearningStageKey } from '@content/schemas/curriculum';
 import { firebaseCloudConfigured, firebasePracticeMode, getFirebaseBridge, probeFirebaseEmulator } from '@/adapters/firebaseAdapter';
-import { getLocalAnswerKey, getQuizById } from './contentService';
+import { getLabById, getLessonById, getLocalAnswerKey, getQuizById } from './contentService';
 
-export interface ActivityEvent {
-  id: string;
-  timestamp: string;
-  type: 'stage' | 'lab' | 'quiz' | 'apply' | 'reflect' | 'enroll';
-  title: string;
-  xpDelta: number;
-  verifiedByFirebase: boolean;
-}
+import { AI_MASTER_BADGE, COURSE_ID, COURSE_MODULE_COUNT, COURSE_XP, getCompletedLessons, getCourseProgress, getSkillProgress, validApplySubmission } from '@content/modules/courseProgress';
+import { activityStreak, gradeQuiz, lastActivityDate, markStage, recordLab, recordQuiz, type ActivityProgress, type ActivityEvent } from '@content/modules/progressActions';
+import { activeStreak, resolveActivityTimeZone } from '@content/modules/activityDate';
+import { useActivityDate } from '@/hooks/useActivityDate';
+import { buildSimulatedTutorReply } from '@content/modules/simulatedTutor';
 
 export interface ApplySubmission {
   lessonId: string;
@@ -44,13 +43,27 @@ export interface ApplySubmission {
   submittedAt: string;
 }
 
-export interface StudentProgress {
+export interface CourseCertificate {
+  certId: string;
+  uid: string;
+  studentName: string;
+  courseId: string;
+  courseTitle: string;
+  achievement: string;
+  xpEarned: number;
+  modulesCompleted: number;
+  issuedAt: string;
+  verifiedByFirebase: boolean;
+}
+
+export interface StudentProgress extends ActivityProgress {
   enrolled: boolean;
   progressionMode: 'guided' | 'fast_track';
   completedLessonIds: string[];
   currentModuleId: string;
   currentLessonId: string;
   stageProgressMap: Record<string, LearningStageKey[]>;
+  appliedLessonIds: string[];
   passedQuizIds: string[];
   passedLabIds: string[];
   weakSkillTags: string[];
@@ -65,6 +78,7 @@ export interface StudentProgress {
   skillScores: Record<string, number>;
   notesByLesson: Record<string, string>;
   activityHistory: ActivityEvent[];
+  certificate?: CourseCertificate;
 }
 
 const DEFAULT_PROGRESS: StudentProgress = {
@@ -74,6 +88,7 @@ const DEFAULT_PROGRESS: StudentProgress = {
   currentModuleId: 'mod-01',
   currentLessonId: 'les-01-01',
   stageProgressMap: {},
+  appliedLessonIds: [],
   passedQuizIds: [],
   passedLabIds: [],
   weakSkillTags: [],
@@ -102,6 +117,19 @@ const DEFAULT_PROGRESS: StudentProgress = {
 
 const STORAGE_KEY = 'cp_agentic_ai_local_progress_v2';
 const LOCAL_USER_KEY = 'cp_agentic_ai_local_user_v1';
+const deviceTimeZone = resolveActivityTimeZone(Intl.DateTimeFormat().resolvedOptions().timeZone);
+
+function newStudentProfile(displayName: string, email: string, timeZone: string) {
+  return {
+    displayName,
+    email,
+    role: 'student',
+    preferredAssistLang: 'en',
+    timeZone,
+    createdAt: serverTimestamp(),
+    lastActiveAt: serverTimestamp(),
+  };
+}
 
 export interface QuizGradeResult {
   score: number;
@@ -115,6 +143,12 @@ interface LearningContextValue {
   backendMode: 'checking' | 'firebase_emulator' | 'local_browser';
   user: { uid: string; displayName: string; email: string } | null;
   progress: StudentProgress;
+  progressReady: boolean;
+  syncError: string;
+  previewEnabled: boolean;
+  timeZone: string;
+  setTimeZone: (timeZone: string) => Promise<void>;
+  setPreviewEnabled: (enabled: boolean) => void;
   signInLocalDemo: (name?: string) => void;
   signInFirebase: (email: string, password: string) => Promise<void>;
   registerFirebase: (name: string, email: string, password: string) => Promise<void>;
@@ -125,7 +159,8 @@ interface LearningContextValue {
     moduleId: string,
     lessonId: string,
     stageKey: LearningStageKey,
-    skillTags: string[]
+    skillTags: string[],
+    predictionChoice?: number
   ) => Promise<{ xpAwarded: number }>;
   submitQuiz: (
     quizId: string,
@@ -150,8 +185,9 @@ interface LearningContextValue {
     lessonId: string,
     lessonTitle: string,
     question: string,
-    assistLang: 'en' | 'hinglish' | 'mr'
+    assistLang: 'en'
   ) => Promise<{ mode: string; reply: string }>;
+  issueCertificate: () => Promise<CourseCertificate>;
   resetLocalProgress: () => void;
 }
 
@@ -167,28 +203,64 @@ function loadLocalProgress(): StudentProgress {
   }
 }
 
-function nextStreak(prevDate: string | null, prevStreak: number): { streakDays: number; lastActiveDate: string } {
-  const today = new Date().toISOString().slice(0, 10);
-  if (prevDate === today) return { streakDays: Math.max(1, prevStreak), lastActiveDate: today };
-  const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
+function summarizeProgress(progress: StudentProgress, today: string): StudentProgress {
+  const { xp, level, unlockedModuleIds, completedModuleIds, courseCompleted } = getCourseProgress(progress);
+  const completedLessonIds = getCompletedLessons(progress);
+  const allowedLabs = progress.passedLabIds.filter((id) => unlockedModuleIds.includes(getLabById(id)?.moduleId ?? ''));
+  const validResume = unlockedModuleIds.includes(progress.currentModuleId)
+    && getLessonById(progress.currentLessonId)?.moduleId === progress.currentModuleId;
+  const earnedBadges = [
+    ...(completedLessonIds.length ? ['first-lesson-loop'] : []),
+    ...(completedModuleIds.includes('mod-01') ? ['phase1-foundations-explorer'] : []),
+    ...(completedModuleIds.includes('mod-02') ? ['python-for-ai'] : []),
+    ...(completedModuleIds.includes('mod-03') ? ['prompt-engineer'] : []),
+    ...(completedModuleIds.includes('mod-04') ? ['llm-mechanics'] : []),
+    ...(completedModuleIds.includes('mod-05') ? ['multimodal-builder'] : []),
+    ...(new Set(allowedLabs).size >= 3 ? ['pyodide-builder'] : []),
+    ...(courseCompleted ? [AI_MASTER_BADGE] : []),
+  ];
   return {
-    streakDays: prevDate === yesterday ? prevStreak + 1 : 1,
-    lastActiveDate: today,
+    ...progress, xpTotal: xp, level, completedLessonIds, earnedBadges,
+    skillScores: getSkillProgress(progress),
+    currentModuleId: validResume ? progress.currentModuleId : 'mod-01',
+    currentLessonId: validResume ? progress.currentLessonId : 'les-01-01',
+    streakDays: activeStreak(activityStreak(progress, progress.timeZone ?? 'UTC'), lastActivityDate(progress, progress.timeZone ?? 'UTC'), today),
+    activityHistory: progress.activityHistory.map((event) => event.courseXP ? event : { ...event, xpDelta: 0 }),
   };
 }
 
+// Simulated tutor logic lives in @content/modules/simulatedTutor so frontend and functions share one source.
+
 export function LearningProvider({ children }: { children: ReactNode }) {
-  const [backendMode, setBackendMode] = useState<'checking' | 'firebase_emulator' | 'local_browser'>('checking');
+  const [backendMode, setBackendMode] = useState<'checking' | 'firebase_emulator' | 'local_browser'>(
+    firebaseCloudConfigured || import.meta.env.VITE_USE_FIREBASE_EMULATORS === 'true' ? 'checking' : 'local_browser',
+  );
   const [fbUser, setFbUser] = useState<User | null>(null);
   const [localUser, setLocalUser] = useState<{ uid: string; displayName: string; email: string } | null>(() => {
     try {
       const raw = localStorage.getItem(LOCAL_USER_KEY);
-      return raw ? JSON.parse(raw) : { uid: 'local-demo', displayName: 'Demo Learner', email: 'demo@careerpluse.local' };
+      return raw ? JSON.parse(raw) : null;
     } catch {
       return null;
     }
   });
-  const [progress, setProgress] = useState<StudentProgress>(loadLocalProgress);
+  const [rawProgress, setProgress] = useState<StudentProgress>(loadLocalProgress);
+  const [accountReady, setAccountReady] = useState(false);
+  const [previewRequested, setPreviewEnabled] = useState(false);
+  const [syncError, setSyncError] = useState('');
+  const [accountTimeZone, setAccountTimeZone] = useState('UTC');
+  const timeZone = fbUser ? accountTimeZone : resolveActivityTimeZone(rawProgress.timeZone, deviceTimeZone);
+  const today = useActivityDate(timeZone);
+  const progress = useMemo(() => summarizeProgress({ ...rawProgress, timeZone }, today), [rawProgress, today, timeZone]);
+
+  useEffect(() => {
+    if (fbUser) return;
+    const sync = (event: StorageEvent) => {
+      if (event.key === STORAGE_KEY || event.key === null) setProgress(loadLocalProgress());
+    };
+    window.addEventListener('storage', sync);
+    return () => window.removeEventListener('storage', sync);
+  }, [fbUser]);
 
   useEffect(() => {
     if (firebaseCloudConfigured) {
@@ -212,27 +284,46 @@ export function LearningProvider({ children }: { children: ReactNode }) {
     let unsubEnrollment: (() => void) | undefined;
     let unsubNotes: (() => void) | undefined;
 
+    let unsubPreferences: (() => void) | undefined;
+    let unsubCertificate: (() => void) | undefined;
+    let unsubProfile: (() => void) | undefined;
     let authRevision = 0;
     const unsubAuth = onAuthStateChanged(auth, (user) => {
       const revision = ++authRevision;
       setFbUser(user);
+      setSyncError('');
+      setAccountReady(!user);
       unsubProgress?.();
       unsubEnrollment?.();
       unsubNotes?.();
+      unsubPreferences?.();
+      unsubCertificate?.();
+      unsubProfile?.();
+      setAccountTimeZone('UTC');
+      let certificateId: string | undefined;
 
       if (!user) {
-        setProgress(DEFAULT_PROGRESS);
+        setProgress(loadLocalProgress());
         return;
       }
 
       // Reset to clean state before hydrating this specific user's Firestore data (strict isolation)
       setProgress(DEFAULT_PROGRESS);
 
+      const reportSyncError = () => {
+        if (revision !== authRevision) return;
+        setSyncError('Some account data could not be loaded from Firebase. Reload to retry.');
+      };
+      unsubProfile = onSnapshot(doc(firestore, 'users', user.uid), { includeMetadataChanges: true }, (profile) => {
+        if (revision === authRevision && !profile.metadata.hasPendingWrites) {
+          setAccountTimeZone(resolveActivityTimeZone(profile.data()?.timeZone));
+        }
+      }, reportSyncError);
       const enrollment = doc(firestore, `users/${user.uid}/enrollments/agentic-genai-master`);
       unsubEnrollment = onSnapshot(enrollment, (snap) => {
-        if (revision !== authRevision || !snap.exists()) return;
-        setProgress((prev) => ({ ...prev, enrolled: true, progressionMode: snap.data().mode }));
-      });
+        if (revision !== authRevision) return;
+        setProgress((prev) => ({ ...prev, enrolled: snap.exists() || prev.enrolled, progressionMode: snap.data()?.mode ?? prev.progressionMode }));
+      }, reportSyncError);
       unsubNotes = onSnapshot(collection(firestore, `users/${user.uid}/notes`), (notesSnap) => {
         if (revision !== authRevision) return;
         const notesByLesson: Record<string, string> = {};
@@ -255,13 +346,36 @@ export function LearningProvider({ children }: { children: ReactNode }) {
           }
         });
         setProgress((prev) => ({ ...prev, notesByLesson, applySubmissions, personalReflections }));
-      });
+      }, reportSyncError);
+
+      if (!firebasePracticeMode) {
+        const preferences = doc(firestore, `users/${user.uid}/practice_progress/agentic-genai-master`);
+        unsubPreferences = onSnapshot(preferences, (snap) => {
+          if (revision !== authRevision) return;
+          setProgress((prev) => ({ ...prev, weeklyGoalLessons: snap.data()?.weeklyGoalLessons ?? prev.weeklyGoalLessons }));
+        }, reportSyncError);
+      }
 
       const collectionName = firebasePracticeMode ? 'practice_progress' : 'progress';
       const ref = doc(firestore, `users/${user.uid}/${collectionName}/agentic-genai-master`);
       unsubProgress = onSnapshot(ref, (snap) => {
-        if (revision === authRevision && snap.exists()) {
+        if (revision !== authRevision) return;
+        setAccountReady(true);
+        if (snap.exists()) {
           const d = snap.data();
+          if (!firebasePracticeMode && d.certificateId !== certificateId) {
+            certificateId = d.certificateId;
+            unsubCertificate?.();
+            if (certificateId) {
+              unsubCertificate = onSnapshot(doc(firestore, 'certificates', certificateId), (certificate) => {
+                if (revision !== authRevision || certificate.id !== certificateId) return;
+                const record = certificate.data() as CourseCertificate | undefined;
+                setProgress((prev) => ({ ...prev, certificate: record?.uid === user.uid ? record : undefined }));
+              }, reportSyncError);
+            } else {
+              setProgress((prev) => ({ ...prev, certificate: undefined }));
+            }
+          }
           setProgress((prev) => ({
             ...prev,
             enrolled: prev.enrolled || (!firebasePracticeMode || Boolean(d.completedLessonIds?.length || d.currentLessonId)),
@@ -269,20 +383,32 @@ export function LearningProvider({ children }: { children: ReactNode }) {
             currentModuleId: d.currentModuleId ?? 'mod-01',
             currentLessonId: d.currentLessonId ?? 'les-01-01',
             stageProgressMap: d.stageProgressMap ?? {},
+            appliedLessonIds: d.appliedLessonIds ?? [],
             passedQuizIds: d.passedQuizIds ?? [],
             passedLabIds: d.passedLabIds ?? [],
             xpTotal: d.xpTotal ?? 0,
             level: d.level ?? 1,
             streakDays: d.streakDays ?? 0,
-            lastActiveDate: d.lastActiveDate ?? null,
-            weeklyGoalLessons: d.weeklyGoalLessons ?? prev.weeklyGoalLessons,
+            lastActiveDate: d.lastActiveDate ?? d.lastStreakDate ?? null,
+            weeklyGoalLessons: firebasePracticeMode ? d.weeklyGoalLessons ?? prev.weeklyGoalLessons : prev.weeklyGoalLessons,
             weakSkillTags: d.weakSkillTags ?? prev.weakSkillTags,
             earnedBadges: d.earnedBadges ?? [],
             skillScores: { ...DEFAULT_PROGRESS.skillScores, ...(d.skillScores ?? {}) },
             activityHistory: d.activityHistory ?? prev.activityHistory,
+            activityDays: d.activityDays,
+            activityBuckets: d.activityBuckets,
+            lastActivityAt: d.lastActivityAt,
+            streakTimeZone: d.streakTimeZone,
+            certificate: firebasePracticeMode ? d.certificate : prev.certificate,
           }));
         }
+      }, () => {
+        reportSyncError();
+        if (revision === authRevision) setAccountReady(true);
       });
+    }, () => {
+      setSyncError('Firebase sign-in state could not be loaded. Reload to retry.');
+      setAccountReady(true);
     });
 
     return () => {
@@ -291,36 +417,64 @@ export function LearningProvider({ children }: { children: ReactNode }) {
       unsubProgress?.();
       unsubEnrollment?.();
       unsubNotes?.();
+      unsubPreferences?.();
+      unsubCertificate?.();
+      unsubProfile?.();
     };
   }, [backendMode]);
 
   const persistLocal = useCallback((next: StudentProgress) => {
-    setProgress(next);
     localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+    setProgress(next);
   }, []);
 
   const recordPractice = useCallback(async <T,>(update: (current: StudentProgress) => {
     next: Partial<StudentProgress>;
     result: T;
   }): Promise<T> => {
-    if (backendMode === 'checking') throw new Error('Please wait for storage to connect.');
-    if (backendMode === 'firebase_emulator') {
-      if (!fbUser) throw new Error('Sign in to save your progress.');
+    if (backendMode === 'firebase_emulator' && fbUser) {
       const { firestore } = getFirebaseBridge();
       const ref = doc(firestore, `users/${fbUser.uid}/practice_progress/agentic-genai-master`);
       return runTransaction(firestore, async (transaction) => {
-        const snapshot = await transaction.get(ref);
-        const current = { ...DEFAULT_PROGRESS, ...snapshot.data() };
+        const [snapshot, profile] = await Promise.all([
+          transaction.get(ref), transaction.get(doc(firestore, 'users', fbUser.uid)),
+        ]);
+        const current = { ...DEFAULT_PROGRESS, ...snapshot.data(), timeZone: resolveActivityTimeZone(profile.data()?.timeZone) };
         const { next, result } = update(current);
-        if (Object.keys(next).length) transaction.set(ref, next, { merge: true });
+        if (Object.keys(next).length) {
+          const { xp, level } = getCourseProgress({ ...current, ...next });
+          transaction.set(ref, { ...next, xpTotal: xp, level }, { merge: true });
+        }
         return result;
       });
     }
-    const current = loadLocalProgress();
-    const { next, result } = update(current);
-    persistLocal({ ...current, ...next, enrolled: current.enrolled || Boolean(next.currentLessonId) });
-    return result;
+    const save = () => {
+      const current = loadLocalProgress();
+      const { next, result } = update({ ...current, timeZone: resolveActivityTimeZone(current.timeZone, deviceTimeZone) });
+      persistLocal({ ...current, ...next, enrolled: next.enrolled ?? (current.enrolled || Boolean(next.currentLessonId)) });
+      return result;
+    };
+    return navigator.locks ? navigator.locks.request(STORAGE_KEY, save) : save();
   }, [backendMode, fbUser, persistLocal]);
+
+  const setTimeZone = useCallback(async (requested: string) => {
+    const timeZone = resolveActivityTimeZone(requested.trim(), '');
+    if (!timeZone) throw new Error('Enter a valid timezone, such as Asia/Kolkata.');
+    if (backendMode === 'firebase_emulator' && fbUser) {
+      const { firestore } = getFirebaseBridge();
+      const ref = doc(firestore, 'users', fbUser.uid);
+      await runTransaction(firestore, async (transaction) => {
+        if ((await transaction.get(ref)).exists()) {
+          transaction.update(ref, { timeZone });
+        } else {
+          if (!fbUser.email) throw new Error('An account email is required to save your timezone.');
+          transaction.set(ref, newStudentProfile(fbUser.displayName || 'CareerPluse Learner', fbUser.email, timeZone));
+        }
+      });
+      return;
+    }
+    await recordPractice(() => ({ next: { timeZone }, result: undefined }));
+  }, [backendMode, fbUser, recordPractice]);
 
   const signInLocalDemo = useCallback((name = 'Demo Learner') => {
     const demo = { uid: 'local-demo', displayName: name, email: 'demo@careerpluse.local' };
@@ -342,13 +496,11 @@ export function LearningProvider({ children }: { children: ReactNode }) {
     const { auth, firestore } = getFirebaseBridge();
     const cred = await createUserWithEmailAndPassword(auth, email, password);
     await updateProfile(cred.user, { displayName: name });
-    await setDoc(doc(firestore, `users/${cred.user.uid}`), {
-      displayName: name,
-      email,
-      role: 'student',
-      preferredAssistLang: 'en',
-      createdAt: serverTimestamp(),
-      lastActiveAt: serverTimestamp(),
+    const profile = doc(firestore, 'users', cred.user.uid);
+    await runTransaction(firestore, async (transaction) => {
+      if (!(await transaction.get(profile)).exists()) {
+        transaction.set(profile, newStudentProfile(name, email, deviceTimeZone));
+      }
     });
     await setDoc(doc(firestore, `users/${cred.user.uid}/enrollments/agentic-genai-master`), {
       enrolledAt: serverTimestamp(),
@@ -361,7 +513,7 @@ export function LearningProvider({ children }: { children: ReactNode }) {
     if (backendMode === 'firebase_emulator' && fbUser) {
       const { auth } = getFirebaseBridge();
       await signOut(auth);
-      setProgress(DEFAULT_PROGRESS);
+      setProgress(loadLocalProgress());
     } else {
       setLocalUser(null);
       localStorage.removeItem(LOCAL_USER_KEY);
@@ -387,7 +539,6 @@ export function LearningProvider({ children }: { children: ReactNode }) {
         return;
       }
 
-      if (backendMode !== 'local_browser') throw new Error('Sign in to save your work.');
       const event: ActivityEvent = {
         id: `evt-${Date.now()}`,
         timestamp: new Date().toISOString(),
@@ -396,21 +547,21 @@ export function LearningProvider({ children }: { children: ReactNode }) {
         xpDelta: 0,
         verifiedByFirebase: false,
       };
-      persistLocal({
-        ...progress,
-        enrolled: true,
-        progressionMode: mode,
-        activityHistory: [event, ...progress.activityHistory].slice(0, 30),
-      });
+      await recordPractice((current) => ({
+        next: { enrolled: true, progressionMode: mode, activityHistory: [event, ...current.activityHistory].slice(0, 30) },
+        result: undefined,
+      }));
     },
-    [backendMode, fbUser, persistLocal, progress]
+    [backendMode, fbUser, recordPractice]
   );
 
   const setWeeklyGoal = useCallback(
     async (targetLessons: number) => {
       const clamped = Math.max(1, Math.min(10, targetLessons));
       if (backendMode === 'firebase_emulator' && fbUser && !firebasePracticeMode) {
-        setProgress((prev) => ({ ...prev, weeklyGoalLessons: clamped }));
+        const { firestore } = getFirebaseBridge();
+        await setDoc(doc(firestore, `users/${fbUser.uid}/practice_progress/agentic-genai-master`),
+          { weeklyGoalLessons: clamped }, { merge: true });
         return;
       }
       await recordPractice(() => ({ next: { weeklyGoalLessons: clamped }, result: undefined }));
@@ -419,11 +570,11 @@ export function LearningProvider({ children }: { children: ReactNode }) {
   );
 
   const completeStage = useCallback(
-    async (moduleId: string, lessonId: string, stageKey: LearningStageKey, skillTags: string[]) => {
+    async (moduleId: string, lessonId: string, stageKey: LearningStageKey, skillTags: string[], predictionChoice?: number) => {
       if (backendMode === 'firebase_emulator' && fbUser && !firebasePracticeMode) {
         const { functions } = getFirebaseBridge();
         const fn = httpsCallable<
-          { courseId: string; moduleId: string; lessonId: string; stageKey: LearningStageKey; skillTags: string[] },
+          { courseId: string; moduleId: string; lessonId: string; stageKey: LearningStageKey; skillTags: string[]; predictionChoice?: number },
           { xpAwarded: number }
         >(functions, 'completeLessonStage');
         const res = await fn({
@@ -432,56 +583,21 @@ export function LearningProvider({ children }: { children: ReactNode }) {
           lessonId,
           stageKey,
           skillTags,
+          ...(predictionChoice === undefined ? {} : { predictionChoice }),
         });
         return { xpAwarded: res.data.xpAwarded };
       }
 
-      return recordPractice((progress) => {
-        const prevStages = new Set(progress.stageProgressMap[lessonId] ?? []);
-        if (prevStages.has(stageKey)) return { result: { xpAwarded: 0 }, next: {} };
-        prevStages.add(stageKey);
-        const updatedMap = { ...progress.stageProgressMap, [lessonId]: Array.from(prevStages) };
-
-        const completed = new Set(progress.completedLessonIds);
-        let xpDelta = 15;
-        if (prevStages.size >= 8 && !completed.has(lessonId)) {
-          completed.add(lessonId);
-          xpDelta += 100;
-        }
-
-        const skillScores = { ...progress.skillScores };
-        for (const tag of skillTags) {
-          skillScores[tag] = Math.min(100, (skillScores[tag] ?? 0) + 10);
-        }
-
-        const badges = new Set(progress.earnedBadges);
-        if (completed.size >= 1) badges.add('first-lesson-loop');
-        if (completed.size >= 6) badges.add('phase1-foundations-explorer');
-
-        const { streakDays, lastActiveDate } = nextStreak(progress.lastActiveDate, progress.streakDays);
-        const xpTotal = progress.xpTotal + xpDelta;
-        const history: ActivityEvent[] = [{
-          id: `evt-${Date.now()}`,
-          timestamp: new Date().toISOString(),
-          type: 'stage',
-          title: `Completed ${stageKey.toUpperCase()} in ${lessonId}`,
-          xpDelta,
-          verifiedByFirebase: false,
-        }, ...progress.activityHistory].slice(0, 30) as ActivityEvent[];
-
-        return { result: { xpAwarded: xpDelta }, next: {
-          currentModuleId: moduleId,
-          currentLessonId: lessonId,
-          stageProgressMap: updatedMap,
-          completedLessonIds: Array.from(completed),
-          xpTotal,
-          level: Math.max(1, Math.floor(xpTotal / 250) + 1),
-          streakDays,
-          lastActiveDate,
-          earnedBadges: Array.from(badges),
-          skillScores,
-          activityHistory: history,
-        } };
+      let accountApply: ApplySubmission | undefined;
+      if (fbUser && stageKey === 'apply') {
+        const { firestore } = getFirebaseBridge();
+        const note = await getDoc(doc(firestore, `users/${fbUser.uid}/notes/apply_${lessonId}`));
+        if (note.exists()) accountApply = JSON.parse(note.data().content);
+      }
+      return recordPractice((current) => {
+        const submitted = validApplySubmission(lessonId, fbUser ? accountApply : current.applySubmissions[lessonId]);
+        const { next, xpAwarded } = markStage(current, lessonId, moduleId, stageKey, submitted, false, predictionChoice);
+        return { next, result: { xpAwarded } };
       });
     },
     [backendMode, fbUser, recordPractice]
@@ -496,72 +612,13 @@ export function LearningProvider({ children }: { children: ReactNode }) {
           QuizGradeResult
         >(functions, 'submitQuizAttempt');
         const res = await fn({ courseId: 'agentic-genai-master', quizId, lessonId, answers });
-        setProgress((prev) => ({ ...prev, weakSkillTags: res.data.weakTags }));
         return res.data;
       }
 
-      return recordPractice((progress) => {
-        const quiz = getQuizById(quizId);
-        const key = getLocalAnswerKey(quizId);
-        if (!quiz || !key) throw new Error('Quiz definition or answer key unavailable.');
-
-        let correctCount = 0;
-        const weakTagSet = new Set<string>();
-        const feedback: QuizGradeResult['feedback'] = {};
-
-        for (const q of quiz.questions) {
-          const k = key.answers[q.id];
-          const ok = answers[q.id] === k.correctIndex;
-          if (ok) {
-            correctCount += 1;
-          } else {
-            weakTagSet.add(q.skillTag);
-          }
-          feedback[q.id] = { correct: ok, correctIndex: k.correctIndex, explanation: k.explanation };
-        }
-
-        const score = Math.round((correctCount / quiz.questions.length) * 100);
-        const passed = score >= quiz.passThreshold;
-        const alreadyPassed = progress.passedQuizIds.includes(quizId);
-        const xpAwarded = passed && !alreadyPassed ? quiz.xpReward : 0;
-        const weakTags = Array.from(weakTagSet);
-
-        const skillScores = { ...progress.skillScores };
-        if (passed && !alreadyPassed) {
-          for (const q of quiz.questions) {
-            if (feedback[q.id]?.correct) {
-              skillScores[q.skillTag] = Math.min(100, (skillScores[q.skillTag] ?? 0) + 15);
-            }
-          }
-        }
-
-        const { streakDays, lastActiveDate } = nextStreak(progress.lastActiveDate, progress.streakDays);
-        const xpTotal = progress.xpTotal + xpAwarded;
-        const passedQuizIds = passed && !alreadyPassed ? [...progress.passedQuizIds, quizId] : progress.passedQuizIds;
-
-        const history: ActivityEvent[] = [
-          {
-            id: `evt-${Date.now()}`,
-            timestamp: new Date().toISOString(),
-            type: 'quiz' as const,
-            title: `${quiz.title}: ${score}% (${passed ? 'Passed' : 'Retry'})`,
-            xpDelta: xpAwarded,
-            verifiedByFirebase: false,
-          },
-          ...progress.activityHistory,
-        ].slice(0, 30);
-
-        return { result: { score, passed, xpAwarded, weakTags, feedback }, next: {
-          passedQuizIds,
-          weakSkillTags: weakTags,
-          xpTotal,
-          level: Math.max(1, Math.floor(xpTotal / 250) + 1),
-          streakDays,
-          lastActiveDate,
-          skillScores,
-          activityHistory: history,
-        } };
-      });
+      const quiz = getQuizById(quizId);
+      const key = getLocalAnswerKey(quizId);
+      if (!quiz || !key) throw new Error('Quiz definition or answer key unavailable.');
+      return recordPractice((current) => recordQuiz(current, lessonId, quiz, gradeQuiz(quiz, key, answers), false));
     },
     [backendMode, fbUser, recordPractice]
   );
@@ -578,49 +635,16 @@ export function LearningProvider({ children }: { children: ReactNode }) {
         return res.data;
       }
 
-      return recordPractice<{ passed: boolean; xpAwarded: number }>((progress) => {
-        const passed = totalTests > 0 && passedTests >= totalTests;
-        const alreadyPassed = progress.passedLabIds.includes(labId);
-        const xpAwarded = passed && !alreadyPassed ? 75 : 0;
-        if (passed) {
-          const badges = new Set(progress.earnedBadges);
-          const passedLabIds = alreadyPassed ? progress.passedLabIds : [...progress.passedLabIds, labId];
-          if (passedLabIds.length >= 3) badges.add('pyodide-builder');
-          const xpTotal = progress.xpTotal + xpAwarded;
-          const { streakDays, lastActiveDate } = nextStreak(progress.lastActiveDate, progress.streakDays);
-
-          const history: ActivityEvent[] = alreadyPassed
-            ? progress.activityHistory
-            : [
-                {
-                  id: `evt-${Date.now()}`,
-                  timestamp: new Date().toISOString(),
-                  type: 'lab' as const,
-                  title: `Practice Lab Passed: ${labId}`,
-                  xpDelta: xpAwarded,
-                  verifiedByFirebase: false,
-                },
-                ...progress.activityHistory,
-              ].slice(0, 30);
-
-          return { result: { passed, xpAwarded }, next: {
-            passedLabIds,
-            earnedBadges: Array.from(badges),
-            xpTotal,
-            level: Math.max(1, Math.floor(xpTotal / 250) + 1),
-            streakDays,
-            lastActiveDate,
-            activityHistory: history,
-          } };
-        }
-        return { result: { passed, xpAwarded }, next: {} };
-      });
+      return recordPractice((current) => recordLab(current, lessonId, labId, passedTests, totalTests));
     },
     [backendMode, fbUser, recordPractice]
   );
 
   const submitApplyTask = useCallback(
     async (lessonId: string, responseText: string, checkedCriteria: string[]) => {
+      if (!validApplySubmission(lessonId, { responseText, checkedCriteria })) {
+        throw new Error('Write at least 25 characters and select a self-check criterion.');
+      }
       const submission: ApplySubmission = {
         lessonId,
         responseText,
@@ -639,26 +663,12 @@ export function LearningProvider({ children }: { children: ReactNode }) {
         return;
       }
 
-      if (backendMode !== 'local_browser') throw new Error('Sign in to save your work.');
-      const history: ActivityEvent[] = [
-        {
-          id: `evt-${Date.now()}`,
-          timestamp: new Date().toISOString(),
-          type: 'apply' as const,
-          title: `Submitted Apply scenario for ${lessonId}`,
-          xpDelta: 0,
-          verifiedByFirebase: false,
-        },
-        ...progress.activityHistory,
-      ].slice(0, 30);
-
-      persistLocal({
-        ...progress,
-        applySubmissions: { ...progress.applySubmissions, [lessonId]: submission },
-        activityHistory: history,
-      });
+      await recordPractice((current) => ({
+        next: { applySubmissions: { ...current.applySubmissions, [lessonId]: submission } },
+        result: undefined,
+      }));
     },
-    [backendMode, fbUser, persistLocal, progress]
+    [backendMode, fbUser, recordPractice]
   );
 
   const saveReflection = useCallback(
@@ -674,13 +684,12 @@ export function LearningProvider({ children }: { children: ReactNode }) {
         return;
       }
 
-      if (backendMode !== 'local_browser') throw new Error('Sign in to save your work.');
-      persistLocal({
-        ...progress,
-        personalReflections: { ...progress.personalReflections, [lessonId]: reflectionText },
-      });
+      await recordPractice((current) => ({
+        next: { personalReflections: { ...current.personalReflections, [lessonId]: reflectionText } },
+        result: undefined,
+      }));
     },
-    [backendMode, fbUser, persistLocal, progress]
+    [backendMode, fbUser, recordPractice]
   );
 
   const saveLessonNote = useCallback(
@@ -696,62 +705,83 @@ export function LearningProvider({ children }: { children: ReactNode }) {
         return;
       }
 
-      if (backendMode !== 'local_browser') throw new Error('Sign in to save your work.');
-      persistLocal({
-        ...progress,
-        notesByLesson: { ...progress.notesByLesson, [lessonId]: noteText },
-      });
+      await recordPractice((current) => ({
+        next: { notesByLesson: { ...current.notesByLesson, [lessonId]: noteText } },
+        result: undefined,
+      }));
     },
-    [backendMode, fbUser, persistLocal, progress]
+    [backendMode, fbUser, recordPractice]
   );
 
   const askTutor = useCallback(
-    async (lessonId: string, lessonTitle: string, question: string, assistLang: 'en' | 'hinglish' | 'mr') => {
+    async (lessonId: string, lessonTitle: string, question: string, assistLang: 'en') => {
       if (backendMode === 'firebase_emulator' && fbUser && !firebasePracticeMode) {
         const { functions } = getFirebaseBridge();
         const fn = httpsCallable<
-          { lessonId: string; lessonTitle: string; question: string; assistLang: 'en' | 'hinglish' | 'mr' },
+          { lessonId: string; lessonTitle: string; question: string; assistLang: 'en' },
           { mode: string; reply: string }
         >(functions, 'askLessonTutor');
         const res = await fn({ lessonId, lessonTitle, question, assistLang });
         return res.data;
       }
 
-      const qLower = question.toLowerCase();
-      if (qLower.includes('quiz answer') || qLower.includes('correct option')) {
-        return {
-          mode: 'local_simulation',
-          reply:
-            '[Simulated Tutor] I cannot reveal direct assessment answers—instead, share which concept or option confuses you and I will walk you through the reasoning!',
-        };
-      }
-
-      let body = `Let's unpack "${lessonTitle}": start with the everyday input (what problem arrives?), then ask whether fixed rules, a learned ML/GenAI model, or an agent loop with tools fits best.`;
-      if (qLower.includes('again') || qLower.includes('simpler') || qLower.includes('simple')) {
-        body = `Simple analogy: Rules are like a strict train timetable; Machine Learning learns patterns from past journeys; Generative AI writes a new travel itinerary; an AI Agent actually checks live train status and books the ticket.`;
-      } else if (qLower.includes('token')) {
-        body = 'A token is a subword chunk (~3–4 English characters). Context limits count BOTH your input prompt and the model’s generated output.';
-      } else if (qLower.includes('agent') || qLower.includes('react')) {
-        body = 'An AI Agent runs a bounded Think → Act (Tool Call) → Observe loop until the goal completes or `max_steps` stops it safely.';
-      } else if (qLower.includes('summary') || qLower.includes('revise')) {
-        body = `Quick revision for "${lessonTitle}": review Stage 3 (Understand) definitions + Stage 8 (Reflect) flashcards, then test yourself in Stage 6.`;
-      }
-
-      const prefix =
-        assistLang === 'hinglish'
-          ? '[Simulated Tutor • Hinglish] '
-          : assistLang === 'mr'
-            ? '[Simulated Tutor • मराठी] '
-            : '[Simulated Tutor] ';
-
-      return { mode: 'local_simulation', reply: `${prefix}${body}` };
+      return buildSimulatedTutorReply(lessonId, lessonTitle, question);
     },
     [backendMode, fbUser]
   );
 
   const resetLocalProgress = useCallback(() => {
-    if (backendMode === 'local_browser') persistLocal(DEFAULT_PROGRESS);
-  }, [backendMode, persistLocal]);
+    if (!fbUser) persistLocal({ ...DEFAULT_PROGRESS, timeZone: loadLocalProgress().timeZone });
+  }, [fbUser, persistLocal]);
+
+  const issueCertificate = useCallback(async (): Promise<CourseCertificate> => {
+    if (import.meta.env.DEV && previewRequested) {
+      throw new Error('Certificates cannot be issued in Preview Mode.');
+    }
+
+    if (backendMode === 'firebase_emulator' && fbUser && !firebasePracticeMode) {
+      const { functions } = getFirebaseBridge();
+      const fn = httpsCallable<
+        { displayName?: string },
+        { certificate: CourseCertificate; alreadyIssued: boolean }
+      >(functions, 'issueCourseCertificate');
+      const res = await fn({ displayName: fbUser.displayName ?? undefined });
+      return res.data.certificate;
+    }
+
+    const uid = fbUser?.uid ?? localUser?.uid ?? 'local-demo-learner';
+    const studentName =
+      fbUser?.displayName?.trim() ||
+      localUser?.displayName?.trim() ||
+      'CareerPluse Learner';
+    const certId = `CP-AIM-${Math.abs(
+      Array.from(`${uid}:${COURSE_ID}`).reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 7)
+    )
+      .toString(16)
+      .toUpperCase()
+      .padStart(8, '0')}`;
+
+    const cert: CourseCertificate = {
+      certId,
+      uid,
+      studentName,
+      courseId: COURSE_ID,
+      courseTitle: 'Master Program in Agentic AI & Generative AI',
+      achievement: 'AI Master',
+      xpEarned: COURSE_XP,
+      modulesCompleted: COURSE_MODULE_COUNT,
+      issuedAt: new Date().toISOString(),
+      verifiedByFirebase: false,
+    };
+
+    return recordPractice((current) => {
+      if (!getCourseProgress(current).courseCompleted) {
+        throw new Error('Complete all 30 modules, mandatory activities, module finals, and 1,000 XP to unlock your certificate.');
+      }
+      if (current.certificate) return { next: {}, result: current.certificate };
+      return { next: { certificate: cert }, result: cert };
+    });
+  }, [backendMode, fbUser, localUser, previewRequested, recordPractice]);
 
   const activeUser =
     backendMode === 'firebase_emulator'
@@ -770,6 +800,12 @@ export function LearningProvider({ children }: { children: ReactNode }) {
         backendMode,
         user: activeUser,
         progress,
+        syncError,
+        previewEnabled: Boolean(import.meta.env.DEV && previewRequested),
+        timeZone,
+        setTimeZone,
+        setPreviewEnabled,
+        progressReady: backendMode === 'local_browser' || (backendMode === 'firebase_emulator' && accountReady),
         signInLocalDemo,
         signInFirebase,
         registerFirebase,
@@ -783,9 +819,82 @@ export function LearningProvider({ children }: { children: ReactNode }) {
         saveReflection,
         saveLessonNote,
         askTutor,
+        issueCertificate,
         resetLocalProgress,
       }}
     >
+      {children}
+    </LearningContext.Provider>
+  );
+}
+
+// Only the lesson route gets a preview context. The roadmap, dashboard, and
+// profile keep reading the real account and never see this unsaved evidence.
+export function PreviewLessonBoundary({ children }: { children: ReactNode }) {
+  const learning = useLearning();
+  return import.meta.env.DEV && learning.previewEnabled
+    ? <PreviewLessonSession>{children}</PreviewLessonSession>
+    : <>{children}</>;
+}
+
+function PreviewLessonSession({ children }: { children: ReactNode }) {
+  const learning = useLearning();
+  const [progress, setProgress] = useState(DEFAULT_PROGRESS);
+  const latest = useRef(progress);
+
+  function update(patch: Partial<StudentProgress>) {
+    latest.current = { ...latest.current, ...patch };
+    setProgress(latest.current);
+  }
+
+  return (
+    <LearningContext.Provider value={{
+      ...learning,
+      backendMode: 'local_browser',
+      user: null,
+      progress,
+      progressReady: true,
+      syncError: '',
+      async completeStage(moduleId, lessonId, stage, _skillTags, predictionChoice) {
+        const current = latest.current;
+        const submitted = validApplySubmission(lessonId, current.applySubmissions[lessonId]);
+        const { next, xpAwarded } = markStage(current, lessonId, moduleId, stage, submitted, false, predictionChoice, true);
+        update(next);
+        return { xpAwarded };
+      },
+      async submitQuiz(quizId, lessonId, answers) {
+        const quiz = getQuizById(quizId);
+        const key = getLocalAnswerKey(quizId);
+        if (!quiz || !key) throw new Error('Quiz definition or answer key unavailable.');
+        const { result, next } = recordQuiz(latest.current, lessonId, quiz, gradeQuiz(quiz, key, answers), false, true);
+        update(next);
+        return result;
+      },
+      async submitLab(labId, lessonId, _code, passedTests, totalTests) {
+        const { result, next } = recordLab(latest.current, lessonId, labId, passedTests, totalTests, true);
+        update(next);
+        return result;
+      },
+      async submitApplyTask(lessonId, responseText, checkedCriteria) {
+        if (!validApplySubmission(lessonId, { responseText, checkedCriteria })) {
+          throw new Error('Write at least 25 characters and select a self-check criterion.');
+        }
+        const submission = { lessonId, responseText, checkedCriteria, submittedAt: new Date().toISOString() };
+        update({ applySubmissions: { ...latest.current.applySubmissions, [lessonId]: submission } });
+      },
+      async saveReflection(lessonId, text) {
+        update({ personalReflections: { ...latest.current.personalReflections, [lessonId]: text } });
+      },
+      async saveLessonNote(lessonId, text) {
+        update({ notesByLesson: { ...latest.current.notesByLesson, [lessonId]: text } });
+      },
+      async askTutor(lessonId, title, question) {
+        return buildSimulatedTutorReply(lessonId, title, question);
+      },
+      async issueCertificate() {
+        throw new Error('Certificates cannot be issued in Preview Mode.');
+      },
+    }}>
       {children}
     </LearningContext.Provider>
   );

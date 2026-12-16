@@ -15,7 +15,6 @@ export interface CourseMediaCatalog {
   status: 'published';
   version: string;
   storageBucketPrefix: string;
-  introductionYouTubeId?: string;
   assets: MediaAssetEntry[];
 }
 
@@ -44,6 +43,28 @@ export const COURSE_MEDIA_CATALOG: CourseMediaCatalog = {
       localFallbackPath: '/media/course-introduction.en.vtt',
       mimeType: 'text/vtt',
       provenanceNote: 'English captions transcribed from the original narration script.',
+    },
+    {
+      id: 'mod-01-intro',
+      lessonId: 'les-01-01',
+      kind: 'video_mp4',
+      title: 'Module 01 Animated AI Intro (30s)',
+      status: 'published_local',
+      storagePath: '',
+      localFallbackPath: '/media/mod-01-intro.mp4',
+      mimeType: 'video/mp4',
+      provenanceNote: 'Original 30s 720p 3D motion-graphics intro for Module 01 with Kokoro-82M narration.',
+    },
+    {
+      id: 'mod-01-intro-captions',
+      lessonId: 'les-01-01',
+      kind: 'subtitle_vtt',
+      title: 'Module 01 Intro English Captions',
+      status: 'published_local',
+      storagePath: '',
+      localFallbackPath: '/media/mod-01-intro.en.vtt',
+      mimeType: 'text/vtt',
+      provenanceNote: 'Synchronized English WebVTT captions for Module 01 intro.',
     },
     {
       id: 'media-vid-01-01',

@@ -1,0 +1,179 @@
+.assembly-board {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template: repeat(3, minmax(0, 1fr)) / repeat(3, minmax(0, 1fr));
+  min-height: 16rem;
+  border: 1px solid #52628c;
+  border-radius: 0.75rem;
+  background:
+    radial-gradient(ellipse at center, #283964 0%, transparent 62%),
+    repeating-linear-gradient(0deg, transparent 0 23px, #7d9cf219 23px 24px),
+    repeating-linear-gradient(90deg, transparent 0 23px, #7d9cf219 23px 24px),
+    #0d1427;
+}
+
+.assembly-slot {
+  display: grid;
+  place-items: center;
+  min-width: 0;
+}
+
+.assembly-slot--llm { grid-area: 1 / 2; --energy: #c4a7ff; }
+.assembly-slot--rag { grid-area: 2 / 1; --energy: #67e8f9; }
+.assembly-slot--memory { grid-area: 2 / 3; --energy: #93c5fd; }
+.assembly-slot--tools { grid-area: 3 / 2; --energy: #6ee7b7; }
+
+.assembly-part {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.55rem 0.35rem;
+  border: 1px solid #64769d;
+  border-radius: 0.6rem;
+  background: #182442;
+  color: #eef4ff;
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.assembly-part[draggable='true'] { cursor: grab; }
+
+.assembly-part:hover,
+.assembly-part--selected,
+.assembly-slot[data-connected='true'] .assembly-part {
+  border-color: var(--energy);
+}
+
+.assembly-part:focus-visible,
+.assembly-core:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 3px;
+}
+
+.assembly-path {
+  position: absolute;
+  pointer-events: none;
+  background: #566487;
+}
+
+.assembly-slot--llm .assembly-path,
+.assembly-slot--tools .assembly-path {
+  left: calc(50% - 1px);
+  width: 2px;
+  height: 33.333%;
+  --flow-angle: 180deg;
+}
+
+.assembly-slot--rag .assembly-path,
+.assembly-slot--memory .assembly-path {
+  top: calc(50% - 1px);
+  width: 33.333%;
+  height: 2px;
+  --flow-angle: 90deg;
+}
+
+.assembly-slot--llm .assembly-path { top: 16.667%; }
+.assembly-slot--rag .assembly-path { left: 16.667%; }
+.assembly-slot--memory .assembly-path { left: 50%; --flow-angle: 270deg; }
+.assembly-slot--tools .assembly-path { top: 50%; --flow-angle: 0deg; }
+
+.assembly-slot[data-connected='true'] .assembly-path {
+  background: linear-gradient(var(--flow-angle), var(--energy) 0 7px, #536485 7px) 0 0 / 15px 15px;
+  box-shadow: 0 0 9px var(--energy);
+  animation: assembly-flow 1.2s linear infinite;
+  --flow-x: 0;
+  --flow-y: 15px;
+}
+
+.assembly-slot--rag[data-connected='true'] .assembly-path { --flow-x: 15px; --flow-y: 0; }
+.assembly-slot--memory[data-connected='true'] .assembly-path { --flow-x: -15px; --flow-y: 0; }
+.assembly-slot--tools[data-connected='true'] .assembly-path { --flow-y: -15px; }
+.assembly-slot[data-active='true'] .assembly-path { filter: brightness(1.65); animation-duration: 0.35s; }
+
+.assembly-core {
+  z-index: 1;
+  grid-area: 2 / 2;
+  place-self: center;
+  display: grid;
+  place-items: center;
+  width: 4.5rem;
+  height: 4.5rem;
+  border: 1px solid #8ca3d5;
+  border-radius: 50%;
+  background: #101b35;
+  box-shadow: 0 0 1.35rem #829cff70, inset 0 0 0.75rem #79a5ff55;
+  perspective: 260px;
+}
+
+.assembly-core[data-target='true'],
+.assembly-board[data-launched='true'] .assembly-core {
+  border-color: #6ee7b7;
+  box-shadow: 0 0 1.75rem #6ee7b7a0, inset 0 0 0.75rem #6ee7b755;
+}
+
+.assembly-cube {
+  position: relative;
+  width: 2.25rem;
+  height: 2.25rem;
+  transform-style: preserve-3d;
+  transform: rotateX(-24deg) rotateY(-34deg);
+}
+
+.assembly-cube > span {
+  position: absolute;
+  inset: 0;
+  border: 1px solid #a5f3fc;
+  border-radius: 3px;
+}
+
+.assembly-cube-front {
+  display: grid;
+  place-items: center;
+  background: #284e8d;
+  color: #cffafe;
+  transform: translateZ(1.125rem);
+}
+
+.assembly-cube-top { background: #5085bb; transform: rotateX(90deg) translateZ(1.125rem); }
+.assembly-cube-right { background: #203769; transform: rotateY(90deg) translateZ(1.125rem); }
+
+.assembly-readiness {
+  display: block;
+  width: 100%;
+  height: 0.5rem;
+  appearance: none;
+  overflow: hidden;
+  border: 0;
+  border-radius: 999px;
+  background: #52628c55;
+  color: #0891b2;
+}
+
+.assembly-readiness::-webkit-progress-bar { background: #52628c55; }
+.assembly-readiness::-webkit-progress-value {
+  background: linear-gradient(90deg, #7c3aed, #0891b2);
+  transition: width 240ms ease;
+}
+.assembly-readiness::-moz-progress-bar { background: linear-gradient(90deg, #7c3aed, #0891b2); }
+
+.assembly-board[data-launched='true'] .assembly-core,
+.assembly-success {
+  animation: assembly-launch 800ms ease-out;
+}
+
+@keyframes assembly-flow {
+  to { background-position: var(--flow-x) var(--flow-y); }
+}
+
+@keyframes assembly-launch {
+  35% { box-shadow: 0 0 1.75rem #34d399a0, 0 0 0 0.4rem #34d39940; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .assembly-board *,
+  .assembly-success { animation: none !important; }
+  .assembly-readiness::-webkit-progress-value { transition: none; }
+}
