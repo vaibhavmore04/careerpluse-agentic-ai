@@ -14,6 +14,7 @@ export interface HostFirebaseBridge {
 
 let cachedBridge: HostFirebaseBridge | null = null;
 let emulatorsConnected = false;
+const emulatorHost = import.meta.env.VITE_FIREBASE_EMULATOR_HOST || '127.0.0.1';
 
 export const firebaseCloudConfigured =
   import.meta.env.VITE_USE_FIREBASE_EMULATORS !== 'true' &&
@@ -22,6 +23,11 @@ export const firebaseCloudConfigured =
 export const firebasePracticeMode =
   import.meta.env.VITE_FIREBASE_PROGRESS_MODE === 'practice' ||
   (firebaseCloudConfigured && import.meta.env.VITE_FIREBASE_PROGRESS_MODE !== 'verified');
+
+export const certificateIssuanceAvailable = !firebasePracticeMode && (
+  (import.meta.env.DEV && import.meta.env.VITE_USE_FIREBASE_EMULATORS === 'true') ||
+  (firebaseCloudConfigured && import.meta.env.VITE_CERTIFICATE_ISSUANCE_ENABLED === 'true')
+);
 
 /**
  * Modular Firebase adapter supporting either:
@@ -54,10 +60,10 @@ export function getFirebaseBridge(hostBridge?: HostFirebaseBridge): HostFirebase
 
   if (useEmulators && !emulatorsConnected) {
     try {
-      connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
-      connectFirestoreEmulator(firestore, '127.0.0.1', 8080);
-      connectFunctionsEmulator(functions, '127.0.0.1', 5001);
-      connectStorageEmulator(storage, '127.0.0.1', 9199);
+      connectAuthEmulator(auth, `http://${emulatorHost}:9099`, { disableWarnings: true });
+      connectFirestoreEmulator(firestore, emulatorHost, 8080);
+      connectFunctionsEmulator(functions, emulatorHost, 5001);
+      connectStorageEmulator(storage, emulatorHost, 9199);
       emulatorsConnected = true;
     } catch {
       // Already connected during Vite HMR reload
@@ -73,7 +79,7 @@ export async function probeFirebaseEmulator(): Promise<boolean> {
   try {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 900);
-    const res = await fetch('http://127.0.0.1:8080/', { signal: controller.signal });
+    const res = await fetch(`http://${emulatorHost}:8080/`, { signal: controller.signal });
     clearTimeout(timer);
     return res.ok || res.status === 404 || res.status === 200;
   } catch {

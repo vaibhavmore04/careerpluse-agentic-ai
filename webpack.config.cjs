@@ -58,6 +58,8 @@ module.exports = (_env, argv) => ({
       'import.meta.env': JSON.stringify({
         MODE: argv.mode || 'development',
         DEV: argv.mode === 'development',
+        VITE_FIREBASE_EMULATOR_HOST: process.env.VITE_FIREBASE_EMULATOR_HOST || '',
+        VITE_CERTIFICATE_ISSUANCE_ENABLED: process.env.VITE_CERTIFICATE_ISSUANCE_ENABLED || 'false',
         VITE_FIREBASE_PROGRESS_MODE: process.env.VITE_FIREBASE_PROGRESS_MODE || '',
         VITE_USE_FIREBASE_EMULATORS: process.env.VITE_USE_FIREBASE_EMULATORS || (argv.mode === 'production' ? 'false' : 'true'),
         VITE_FIREBASE_API_KEY: process.env.VITE_FIREBASE_API_KEY || 'demo-api-key',

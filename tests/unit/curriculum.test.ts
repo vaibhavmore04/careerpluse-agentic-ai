@@ -5,7 +5,6 @@ import {
   LabSchema,
   QuizSchema,
   QuizAnswerKeySchema,
-  VideoProductionPackageSchema,
 } from '@content/schemas/curriculum';
 import { COURSE_MANIFEST } from '@content/manifest/courseManifest';
 import {
@@ -13,7 +12,6 @@ import {
   MOD_01_LABS,
   MOD_01_QUIZZES,
   MOD_01_ANSWER_KEYS,
-  MOD_01_VIDEO_PACKAGES,
 } from '@content/modules/mod-01';
 import { AVAILABLE_LESSONS } from '@content/modules/available';
 import { buildLessonStudyPdfBlob } from '@/lib/pdfGenerator';
@@ -29,18 +27,29 @@ describe('Curriculum, Module 01 & Utilities Integrity', () => {
     expect(modules.every((m) => m.contentReadiness === 'complete')).toBe(true);
   });
 
-  it('validates all 6 Module 01 lessons cover the 8-stage loop and verified video packages', () => {
+  it('validates all 93 five-stage lessons', () => {
     expect(MOD_01_LESSONS).toHaveLength(6);
-    for (const lesson of MOD_01_LESSONS) {
+    expect(AVAILABLE_LESSONS).toHaveLength(93);
+    for (const lesson of AVAILABLE_LESSONS) {
       const valid = LessonSchema.parse(lesson);
-      expect(Object.keys(valid.stages)).toHaveLength(8);
-      expect(valid.glossary.length).toBeGreaterThan(1);
-      for (const b of valid.stages.watch) {
-        if (b.type === 'video' && b.productionPackageId) {
-          VideoProductionPackageSchema.parse(MOD_01_VIDEO_PACKAGES[b.productionPackageId]);
-        }
-      }
+      expect(Object.keys(valid.stages)).toEqual(['learn', 'explore', 'practice', 'challenge', 'review']);
+      expect(valid.glossary.length).toBeGreaterThan(0);
     }
+  });
+
+  it('reads legacy lesson documents without dropping or reordering activity blocks', () => {
+    const lesson = AVAILABLE_LESSONS[0];
+    const { learn, explore, practice, challenge, review } = lesson.stages;
+    const legacy = {
+      ...lesson,
+      stages: {
+        discover: learn.slice(0, 1), understand: learn.slice(1),
+        watch: explore.slice(0, 1), experiment: explore.slice(1),
+        build: practice.slice(0, 1), apply: practice.slice(1),
+        evaluate: challenge, reflect: review,
+      },
+    };
+    expect(LessonSchema.parse(legacy)).toEqual(lesson);
   });
 
   it('validates all Module 01 labs and 5-question quizzes', () => {

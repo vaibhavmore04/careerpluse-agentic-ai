@@ -1,0 +1,517 @@
+.landing-page > * + * { margin-block-start: clamp(2.25rem, 5vw, 4.5rem); }
+.landing-page .section-band { padding-block: clamp(2rem, 4.5vw, 4rem); }
+
+/* The shell owns the canvas; all landing sections share it. */
+.site-shell:has(.landing-page) {
+  --landing-base: #fcfcff;
+  --landing-blue: 105 160 249;
+  --landing-violet: 152 115 231;
+  --landing-neural: 75 100 183;
+  --landing-glass: 255 255 255;
+  background:
+    radial-gradient(ellipse 65% 18% at 96% 3%, rgb(var(--landing-violet) / .17), transparent),
+    radial-gradient(ellipse 61% 17% at 2% 17%, rgb(var(--landing-blue) / .16), transparent),
+    radial-gradient(ellipse 64% 23% at 100% 40%, rgb(var(--landing-blue) / .16), transparent),
+    radial-gradient(ellipse 78% 26% at 4% 60%, rgb(var(--landing-violet) / .14), transparent),
+    radial-gradient(ellipse 74% 20% at 94% 86%, rgb(var(--landing-violet) / .15), transparent),
+    linear-gradient(150deg, var(--landing-base), #f8faff 55%, var(--landing-base));
+}
+.dark .site-shell:has(.landing-page) {
+  --landing-base: #1c1b1b;
+  --landing-blue: 206 146 79;
+  --landing-violet: 157 101 49;
+  --landing-neural: 235 185 110;
+  --landing-glass: 174 136 91;
+  background-color: var(--landing-base);
+  background-image:
+    radial-gradient(ellipse 65% 19% at 96% 4%, rgb(var(--landing-blue) / .15), transparent),
+    radial-gradient(ellipse 70% 21% at 0% 26%, rgb(var(--landing-violet) / .21), transparent),
+    radial-gradient(ellipse 64% 27% at 100% 55%, rgb(var(--landing-blue) / .13), transparent),
+    radial-gradient(ellipse 76% 22% at 8% 78%, rgb(var(--landing-violet) / .18), transparent),
+    radial-gradient(ellipse 70% 14% at 89% 99%, rgb(var(--landing-blue) / .12), transparent);
+}
+.landing-page { overflow-x: clip; }
+.landing-page :is(.theme-hero, .section-band) { background: none; border: 0; }
+.site-shell:has(.landing-page) > footer { background: none; border-color: transparent; }
+
+.landing-hero,
+.landing-scene-band { position: relative; isolation: isolate; }
+.landing-atmosphere {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  pointer-events: none;
+}
+.landing-aurora {
+  position: absolute;
+  inset: -16% -12% -16% 24%;
+  background:
+    radial-gradient(ellipse 58% 31% at 56% 49%, rgb(var(--landing-violet) / .19), transparent),
+    radial-gradient(ellipse 57% 30% at 52% 62%, rgb(var(--landing-blue) / .17), transparent);
+  transform: rotate(-13deg);
+}
+.landing-atmosphere--neural .landing-aurora { inset: -30% 14% -30% -16%; }
+.landing-atmosphere--glass .landing-aurora { inset: -22% -14% -22% 32%; }
+.landing-neural {
+  position: absolute;
+  top: 6%;
+  right: 1%;
+  width: clamp(8rem, 25vw, 23rem);
+  color: rgb(var(--landing-neural) / .27);
+}
+.landing-atmosphere--neural .landing-neural { right: auto; left: -5%; top: -7%; }
+.landing-neural path { fill: none; stroke: currentColor; stroke-width: 1; }
+.landing-neural circle { fill: currentColor; }
+.landing-glass-object {
+  position: absolute;
+  top: 2%;
+  right: 7%;
+  width: clamp(1.4rem, 4vw, 3rem);
+  aspect-ratio: 1;
+  border: 1px solid rgb(var(--landing-neural) / .27);
+  border-radius: .35rem;
+  background: linear-gradient(145deg, rgb(var(--landing-glass) / .53), rgb(var(--landing-blue) / .14));
+  box-shadow: 0 .5rem 1rem rgb(var(--landing-violet) / .12);
+  transform: rotate(14deg);
+}
+.landing-glass-object::after {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 100%;
+  width: 30%;
+  transform: skewY(-36deg);
+  transform-origin: left bottom;
+  border: inherit;
+  background: rgb(var(--landing-violet) / .16);
+}
+.landing-glass-object + .landing-glass-object {
+  top: auto;
+  bottom: -3%;
+  right: auto;
+  left: 9%;
+  width: clamp(1rem, 2.7vw, 2rem);
+}
+.landing-hero-spotlight {
+  position: absolute;
+  inset: -12% 0;
+  opacity: 0;
+  background: radial-gradient(22rem circle at var(--spot-x, 70%) var(--spot-y, 45%), rgb(var(--landing-blue) / .16), transparent 75%);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .landing-aurora { animation: landing-wave 20s ease-in-out infinite alternate; }
+  .landing-atmosphere--glass .landing-aurora { animation-delay: -9s; }
+  .landing-atmosphere { translate: 0 var(--landing-parallax-y, 0px); }
+  .landing-glass-object { animation: landing-geometry 9s ease-in-out infinite alternate; }
+  .landing-glass-object + .landing-glass-object { animation-delay: -5s; }
+  .landing-hero-spotlight { transition: opacity 280ms ease; }
+  .landing-hero[data-pointer-active] .landing-hero-spotlight { opacity: 1; }
+  .landing-page [data-landing-live]:not([data-landing-visible]) :is(
+    .landing-aurora, .landing-glass-object, .processor-label, .processor-trace-pulse
+  ) { animation-play-state: paused; }
+
+  .landing-page [data-landing-parallax="image"] img {
+    translate: 0 var(--landing-parallax-y, 0px);
+    scale: 1.09;
+  }
+
+  /* Use one entrance keyframe with section-specific starting poses. */
+  .landing-page [data-landing-reveal="left"] { --entrance-x: -24px; }
+  .landing-page [data-landing-reveal="right"] { --entrance-x: 22px; }
+  .landing-page [data-landing-reveal="up"] { --entrance-y: 20px; }
+  .landing-page [data-landing-reveal="scale"] { --entrance-scale: .955; --entrance-y: 8px; }
+  .landing-page [data-landing-reveal="perspective"] { --entrance-tilt: 5deg; --entrance-y: 14px; }
+  .landing-page [data-landing-reveal="clarify"] { --entrance-blur: 3px; --entrance-y: 10px; }
+  .landing-page [data-landing-reveal][data-landing-entered]:not([data-landing-reveal="sequence"], [data-landing-reveal="trace"]),
+  .landing-page [data-landing-reveal="sequence"][data-landing-entered] > *,
+  .landing-page [data-landing-reveal="cascade"] > [data-landing-entered] {
+    animation: landing-entrance 560ms cubic-bezier(.2, .7, .25, 1) var(--entrance-delay, 0ms) backwards;
+  }
+  .landing-page [data-landing-reveal="sequence"] > * { --entrance-y: 12px; }
+  .landing-page [data-landing-entered][data-landing-reveal="trace"] > svg {
+    animation: landing-trace 760ms cubic-bezier(.25, .65, .3, 1) backwards;
+  }
+}
+
+@keyframes landing-wave {
+  from { transform: rotate(-9deg) scale(.96) translate3d(-4%, 0, 0); }
+  to { transform: rotate(13deg) scale(1.14) translate3d(4%, -9%, 0); }
+}
+@keyframes landing-geometry {
+  from { transform: translate3d(0, 4px, 0) rotate(14deg); }
+  to { transform: translate3d(-5px, -12px, 0) rotate(32deg); }
+}
+@keyframes landing-entrance {
+  from {
+    opacity: .52;
+    transform: perspective(1000px) translate3d(var(--entrance-x, 0px), var(--entrance-y, 0px), 0)
+      rotateX(var(--entrance-tilt, 0deg)) rotateY(var(--entrance-yaw, 0deg)) scale(var(--entrance-scale, 1));
+  }
+  to { opacity: 1; transform: none; }
+}
+@keyframes landing-trace {
+  from { clip-path: inset(0 100% 0 0); opacity: .5; }
+  to { clip-path: inset(0); opacity: 1; }
+}
+
+/* Limit filtering to the introductory video during its one-shot reveal. */
+@media (prefers-reduced-motion: no-preference) {
+  .landing-page [data-landing-entered][data-landing-reveal="clarify"] > video {
+    animation: landing-clarity 490ms ease-out backwards;
+  }
+}
+@keyframes landing-clarity {
+  from { filter: blur(var(--entrance-blur, 0px)); }
+  to { filter: none; }
+}
+
+
+.landing-course-card {
+  --art-dark: 8 15 30;
+  --text-primary: 250 250 255;
+  --text-secondary: 219 227 244;
+  --border-default: 114 130 161;
+  color: rgb(var(--text-primary));
+  border-color: rgb(var(--border-default) / .65);
+  background: rgb(var(--art-dark));
+  box-shadow: 0 16px 32px -21px rgb(var(--art-dark) / .68);
+}
+
+.dark .landing-course-card {
+  --art-dark: 25 20 16;
+  --text-secondary: 232 221 204;
+  --border-default: 145 110 70;
+}
+
+.curriculum-card {
+  --cover-surface: 248 250 255;
+  --cover-edge: 71 99 158;
+  --art-position: center 28%;
+  --art-shade: linear-gradient(
+    to top,
+    rgb(var(--cover-surface)) 3%,
+    rgb(var(--cover-surface) / .96) 33%,
+    rgb(var(--cover-surface) / .86) 47%,
+    transparent 78%
+  );
+  min-height: clamp(16rem, 25vw, 20rem);
+  padding-block-start: 8rem;
+  background: rgb(var(--cover-surface));
+  border-color: rgb(var(--cover-edge) / .26);
+  box-shadow: 0 16px 32px -22px rgb(var(--cover-edge) / .48);
+}
+
+.dark .curriculum-card {
+  --cover-surface: 14 20 35;
+  --cover-edge: 154 179 229;
+  --text-primary: 249 250 255;
+  --text-secondary: 224 231 246;
+  --art-shade:
+    linear-gradient(to top, rgb(var(--cover-surface)) 3%, rgb(var(--cover-surface) / .97) 33%, rgb(var(--cover-surface) / .85) 47%, transparent 79%),
+    radial-gradient(ellipse at 50% 24%, transparent 18%, rgb(7 12 25 / .48) 100%);
+  box-shadow: 0 16px 32px -18px rgb(0 0 0 / .7);
+}
+
+.dark .curriculum-card .card-artwork img {
+  filter: brightness(.76) contrast(1.16) saturate(1.18);
+}
+
+.curriculum-card:focus-visible {
+  outline: 2px solid rgb(var(--cover-edge));
+  outline-offset: 3px;
+}
+
+.curriculum-art-arrow {
+  color: rgb(var(--text-primary));
+  border-color: rgb(var(--cover-edge) / .42);
+  background: rgb(var(--cover-surface) / .7);
+}
+.curriculum-card:is(:hover, :focus-visible) .curriculum-art-arrow {
+  border-color: rgb(var(--cover-edge));
+  background: rgb(var(--cover-surface));
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .curriculum-art-arrow {
+    transition: background-color 240ms ease, border-color 240ms ease, transform 240ms ease;
+  }
+  .curriculum-card:is(:hover, :focus-visible) .curriculum-art-arrow {
+    transform: translateX(2px);
+  }
+}
+
+.landing-sample .card-artwork {
+  --art-position: right top;
+  mask-image: radial-gradient(ellipse 82% 105% at 100% 0%, #000 6%, transparent 89%);
+  opacity: .48;
+}
+.dark .landing-sample .card-artwork { opacity: .25; }
+
+.landing-preview .landing-course-card {
+  --course-surface: 248 249 255;
+  --bg-elevated: 255 255 255;
+  --text-primary: 24 30 55;
+  --text-secondary: 63 73 103;
+  --border-default: 208 216 235;
+  --border-strong: 181 193 220;
+  --art-position: 56% top;
+  --course-image-height: clamp(8rem, 14vw, 11rem);
+  --art-shade: linear-gradient(180deg, transparent 26%, rgb(var(--course-surface) / .32) 53%, rgb(var(--course-surface)) 100%);
+  background: rgb(var(--course-surface));
+  padding-block-start: var(--course-image-height);
+}
+
+.landing-preview .landing-course-card .card-artwork {
+  bottom: auto;
+  height: var(--course-image-height);
+  border-end-start-radius: 0;
+  border-end-end-radius: 0;
+}
+
+.dark .landing-preview .landing-course-card {
+  --course-surface: 44 39 34;
+  --bg-elevated: 56 47 38;
+  --text-primary: 255 244 225;
+  --text-secondary: 231 216 194;
+  --border-default: 113 87 62;
+  --border-strong: 160 124 83;
+}
+
+.dark .landing-course-card {
+  --bg-elevated: 43 34 26;
+  --border-strong: 169 129 83;
+}
+
+.course-publication {
+  color: #c8f5df;
+  background: #173b2e;
+  border-color: #568a71;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .landing-page .curriculum-grid[data-landing-reveal="cascade"] > [data-landing-entered] {
+    --entrance-y: 10px;
+    --entrance-x: 0px;
+    --entrance-yaw: 0deg;
+    animation-duration: 320ms;
+    animation-delay: var(--curriculum-delay, 0ms);
+  }
+  .curriculum-grid > :nth-child(2) { --curriculum-delay: 40ms; }
+  .curriculum-grid > :nth-child(3) { --curriculum-delay: 80ms; }
+  .curriculum-grid > :nth-child(4) { --curriculum-delay: 120ms; }
+}
+
+.arsenal-marquee {
+  --arsenal-gap: .75rem;
+  display: grid;
+  gap: .25rem;
+}
+
+.arsenal-group {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+  gap: var(--arsenal-gap);
+}
+
+.arsenal-copy { display: none; }
+
+.arsenal-mark {
+  border: 1px solid rgb(var(--border-default));
+  box-shadow: inset 0 1px 0 rgb(var(--text-primary) / .06), 0 4px 0 rgb(var(--border-strong) / .55);
+}
+.arsenal-mark img { width: 1.75rem; height: 1.75rem; }
+.arsenal-mark img:not(:only-child) { width: 1rem; height: 1rem; }
+
+.dark .arsenal-tile {
+  background-color: color-mix(in srgb, var(--page-accent) 8%, rgb(var(--bg-card)));
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .arsenal-row {
+    overflow: hidden;
+    padding-block: .5rem;
+    mask-image: linear-gradient(to right, transparent, #000 min(7%, 3rem), #000 max(93%, 100% - 3rem), transparent);
+  }
+
+  .arsenal-track {
+    display: flex;
+    width: max-content;
+    min-width: 200%;
+    animation: arsenal-scroll 32s linear infinite;
+  }
+
+  .arsenal-row:first-child .arsenal-track { animation-direction: reverse; }
+  .landing-arsenal-scene:not([data-landing-visible]) .arsenal-track,
+  .arsenal-marquee:hover .arsenal-track,
+  .landing-arsenal-scene:focus-within .arsenal-track { animation-play-state: paused; }
+
+  /* Each copy includes its trailing gap, so half the track is exactly one repeat. */
+  .arsenal-group {
+    display: flex;
+    flex: 1 0 auto;
+    padding-inline-end: var(--arsenal-gap);
+  }
+
+  .arsenal-tile { flex: 1 0 clamp(11rem, 19vw, 15rem); }
+}
+
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .arsenal-tile {
+    transition: transform 180ms ease-out, border-color 180ms ease-out, box-shadow 180ms ease-out;
+  }
+
+  .arsenal-tile:hover {
+    transform: perspective(500px) translateY(-3px) rotateX(5deg) rotateY(-5deg);
+    border-color: color-mix(in srgb, var(--tone-ink) 60%, rgb(var(--border-strong)));
+    box-shadow: 0 10px 16px -12px var(--tone-ink);
+  }
+}
+
+@keyframes arsenal-scroll {
+  to { transform: translateX(-50%); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .landing-page [data-landing-reveal="cascade"] > * {
+    --entrance-y: 16px;
+    --entrance-scale: .97;
+    --entrance-tilt: 6deg;
+    --entrance-x: -12px;
+    --entrance-yaw: -8deg;
+  }
+
+  .landing-page [data-landing-entered][data-landing-reveal="trace"] .landing-path-segment {
+    animation: landing-path-grow 640ms ease-out backwards;
+  }
+
+}
+
+
+@keyframes landing-path-grow { from { scale: 0 1; } to { scale: 1; } }
+.dark .landing-hero .landing-hero-cta {
+  background: linear-gradient(115deg, var(--cta-end), #ffd88e);
+  color: #23180d;
+  box-shadow: 0 6px 22px -8px rgb(var(--warm-400) / .58);
+}
+.dark .landing-hero .landing-hero-cta:hover { opacity: .93; }
+.landing-journey-photo {
+  box-shadow: 0 8px 0 -4px var(--accent-glow), 0 18px 26px -18px rgb(var(--text-primary) / .35);
+}
+.landing-journey-detail { border-color: var(--accent-border); }
+.landing-learning-journey [role="tab"][aria-selected="true"] { box-shadow: var(--card-shadow); }
+.dark .landing-learning-journey [role="tab"][aria-selected="true"] {
+  background: var(--section-indigo);
+  color: var(--page-accent);
+  border-color: var(--accent-border);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .landing-preview [data-landing-reveal="cascade"] > * {
+    --entrance-x: 0px;
+    --entrance-yaw: 0deg;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .landing-page :is([data-landing-reveal="sequence"], [data-landing-reveal="cascade"]) > :nth-child(4n + 2) { --entrance-delay: 55ms; }
+  .landing-page :is([data-landing-reveal="sequence"], [data-landing-reveal="cascade"]) > :nth-child(4n + 3) { --entrance-delay: 110ms; }
+  .landing-page :is([data-landing-reveal="sequence"], [data-landing-reveal="cascade"]) > :nth-child(4n) { --entrance-delay: 165ms; }
+  .landing-page [data-landing-reveal="cascade"] > :nth-child(even) { --entrance-x: 12px; --entrance-yaw: 8deg; }
+  .landing-page [data-landing-reveal="unfold"] {
+    --entrance-y: -8px;
+    --entrance-scale: .96;
+    --entrance-tilt: -15deg;
+    transform-origin: top;
+  }
+  .landing-hero [data-landing-reveal="sequence"] > * { --entrance-x: -20px; --entrance-y: 16px; }
+  .landing-hero [data-landing-reveal="sequence"][data-landing-entered] > h1 {
+    --entrance-x: 0px;
+    --entrance-y: 21px;
+    --entrance-tilt: -5deg;
+    animation-duration: 740ms;
+  }
+  .landing-hero [data-landing-reveal="sequence"][data-landing-entered] > h1 span {
+    animation: landing-headline-accent 760ms ease-out 135ms backwards;
+  }
+  .landing-hero [data-landing-reveal="hero-frame"] {
+    --entrance-x: 18px;
+    --entrance-scale: .985;
+    --entrance-delay: 100ms;
+  }
+}
+
+@keyframes landing-headline-accent {
+  from { opacity: .4; }
+  to { opacity: 1; }
+}
+
+.landing-hero { --cta-halo: 91 73 204; }
+.dark .landing-hero { --cta-halo: var(--warm-400); }
+.landing-hero .landing-hero-cta:is(:hover, :focus-visible) {
+  box-shadow: 0 .5rem 1.3rem rgb(var(--cta-halo) / .3);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .landing-hero-cta svg { transition: transform 180ms ease-out; }
+  .landing-hero-cta:is(:hover, :focus-visible) svg { transform: translateX(3px); }
+  .landing-hero-cta:active svg { transform: translateX(1px); }
+  .landing-cta-float { animation: landing-cta-hover 5.5s ease-in-out infinite alternate; }
+}
+
+@keyframes landing-cta-hover {
+  from { transform: translateY(2px); }
+  to { transform: translateY(-6px); }
+}
+
+/* FAQ & Bottom CTA connection */
+.landing-page .landing-faq-band {
+  padding-block-end: clamp(1.25rem, 2.5vw, 2rem);
+}
+
+.landing-page > .landing-cta-wrap {
+  margin-block-start: clamp(1.25rem, 2.5vw, 2rem);
+}
+
+.landing-faq-card {
+  box-shadow: 0 4px 16px -10px rgba(79, 70, 229, 0.14);
+}
+
+.landing-faq-card:hover {
+  border-color: rgb(124 58 237 / 0.35);
+  box-shadow: 0 10px 24px -12px rgba(79, 70, 229, 0.22);
+}
+
+.landing-faq-card.is-open {
+  border-color: rgb(124 58 237 / 0.45);
+  box-shadow: 0 12px 28px -12px rgba(99, 65, 205, 0.24);
+}
+
+.landing-cta-panel {
+  border-radius: 1.75rem;
+  padding: clamp(1.5rem, 4vw, 2.75rem);
+  border: 1px solid rgb(139 92 246 / 0.25);
+  background:
+    radial-gradient(ellipse 68% 85% at 92% 15%, rgb(96 165 250 / 0.2), transparent 65%),
+    radial-gradient(ellipse 60% 80% at 8% 90%, rgb(139 92 246 / 0.18), transparent 65%),
+    linear-gradient(135deg, #ffffff 10%, #f5f3ff 55%, #eff6ff 100%);
+  box-shadow: 0 20px 44px -22px rgba(79, 70, 229, 0.28);
+}
+
+.dark .landing-cta-panel {
+  border-color: rgb(167 139 250 / 0.25);
+  background:
+    radial-gradient(ellipse 68% 85% at 92% 15%, rgb(59 130 246 / 0.2), transparent 65%),
+    radial-gradient(ellipse 60% 80% at 8% 90%, rgb(139 92 246 / 0.22), transparent 65%),
+    linear-gradient(135deg, #1d1a2c 10%, #231f36 55%, #192234 100%);
+  box-shadow: 0 22px 48px -20px rgba(15, 23, 42, 0.7);
+}
+
+.landing-cta-glow {
+  position: absolute;
+  inset: -30% auto auto 55%;
+  width: 24rem;
+  height: 24rem;
+  border-radius: 9999px;
+  background: radial-gradient(circle, rgb(124 58 237 / 0.18), transparent 70%);
+  filter: blur(28px);
+  pointer-events: none;
+}

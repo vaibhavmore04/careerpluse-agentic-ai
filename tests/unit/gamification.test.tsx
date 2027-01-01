@@ -10,11 +10,30 @@ import { DailyChallenges } from '@/components/gamification/DailyChallenges';
 import { StreakCalendar } from '@/components/gamification/StreakCalendar';
 import { AchievementShowcase } from '@/components/gamification/AchievementShowcase';
 import { DashboardPage } from '@/features/dashboard/DashboardPage';
+import { WeeklyAnalytics } from '@/features/dashboard/WeeklyAnalytics';
 import { activityDateKey, activeStreak, resolveActivityTimeZone, shiftActivityDate } from '@content/modules/activityDate';
 import { AVAILABLE_ANSWER_KEYS, AVAILABLE_LABS, AVAILABLE_QUIZZES } from '@content/modules/available';
 import { activityStreak, gradeQuiz, recordLab, recordQuiz, summarizeActivityDays, type ActivityProgress } from '@content/modules/progressActions';
 
 describe('Gamification Components & Enhanced Dashboard', () => {
+  it('shows weekly XP from daily aggregates and puts recorded missions on the learner’s local week', () => {
+    render(<WeeklyAnalytics
+      summary={{ today: '2026-12-14', days: {
+        '2026-12-13': { count: 6, xp: 12 },
+        '2026-12-14': { count: 4, xp: 7 },
+      } }}
+      progress={{ timeZone: 'Asia/Kolkata', weeklyGoalLessons: 3, activityHistory: [
+        { id: 'lesson-completed:before', timestamp: '2026-12-13T18:29:00Z', type: 'stage', title: 'Sunday mission', xpDelta: 0, verifiedByFirebase: false },
+        { id: 'lesson-completed:after', timestamp: '2026-12-13T18:30:00Z', type: 'stage', title: 'Monday mission', xpDelta: 0, verifiedByFirebase: false },
+      ] }}
+      setGoal={async () => {}}
+    />);
+    expect(screen.getByText('1/3 missions in recent history')).toBeInTheDocument();
+    expect(screen.getByLabelText('Mon: 4 recorded activities')).toBeInTheDocument();
+    expect(screen.getByLabelText('Tue: upcoming')).toBeInTheDocument();
+    expect(screen.getAllByText('7')[0]).toBeInTheDocument();
+  });
+
   it('keeps cleared daily challenges after recent activity rolls off and excludes failed quizzes', () => {
     const lab = AVAILABLE_LABS['lab-01-01'];
     const quiz = AVAILABLE_QUIZZES['quiz-01-01'];
@@ -190,7 +209,7 @@ describe('Gamification Components & Enhanced Dashboard', () => {
     expect(screen.getByText('AI Loop Pioneer')).toBeInTheDocument();
   });
 
-  it('renders enhanced DashboardPage with mission progress, skill mastery, and next objectives', () => {
+  it('renders DashboardPage organized into clickable sections with dedicated views', () => {
     const qc = new QueryClient({ defaultOptions: { queries: { gcTime: 0, retry: false } } });
     render(
       <QueryClientProvider client={qc}>
@@ -204,11 +223,43 @@ describe('Gamification Components & Enhanced Dashboard', () => {
       </QueryClientProvider>
     );
 
-    expect(screen.getByText('AI Engineering Command Dashboard')).toBeInTheDocument();
+    // Overview is shown by default, and other sections are not rendered on the same page
+    expect(screen.getByRole('heading', { name: 'Your learning HQ' })).toBeInTheDocument();
     expect(screen.getByText('Next Objectives')).toBeInTheDocument();
+    expect(screen.getByText('Smart Recommendations')).toBeInTheDocument();
+    expect(screen.getByText('Personal Learning Goal')).toBeInTheDocument();
+    expect(screen.queryByText('Daily Challenges')).toBe(null);
+    expect(screen.queryByText('Learning Streak Calendar')).toBe(null);
+
+    // My Learning
+    fireEvent.click(screen.getByRole('tab', { name: 'My Learning' }));
+    expect(screen.getByText('My Learning Roadmap')).toBeInTheDocument();
+    expect(screen.getByText('Notes, Bookmarks & Revision Center')).toBeInTheDocument();
     expect(screen.getByText('Interactive AI Skill Tree')).toBeInTheDocument();
+
+    // Challenges & Games
+    fireEvent.click(screen.getByRole('tab', { name: 'Challenges & Games' }));
     expect(screen.getByText('Daily Challenges')).toBeInTheDocument();
-    expect(screen.getByText('Learning Streak Calendar')).toBeInTheDocument();
+    expect(screen.getByText('AI Game Arena')).toBeInTheDocument();
+    expect(screen.getByText('Agent Detective, AI Riddles & Debugging Arena')).toBeInTheDocument();
+
+    // Achievements
+    fireEvent.click(screen.getByRole('tab', { name: 'Achievements' }));
+    expect(screen.getByText('Course Completion Certificate')).toBeInTheDocument();
+    expect(screen.getByText('Achievement Timeline')).toBeInTheDocument();
+    expect(screen.getByText('Shareable Profile')).toBeInTheDocument();
     expect(screen.getByText('Animated Achievement Showcase')).toBeInTheDocument();
+
+    // My Activity
+    fireEvent.click(screen.getByRole('tab', { name: 'My Activity' }));
+    expect(screen.getByText('Mistake & Weak-Topic Tracker')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'My Activity' })).toBeInTheDocument();
+
+    // Learning Analytics
+    fireEvent.click(screen.getByRole('tab', { name: 'Learning Analytics' }));
+    expect(screen.getByText('Learning Streak Calendar')).toBeInTheDocument();
+    expect(screen.getByText('Weekly learning')).toBeInTheDocument();
+    expect(screen.getByText('Skill Proficiency Map')).toBeInTheDocument();
+    expect(screen.getByText('Topic-Wise Performance')).toBeInTheDocument();
   });
 });

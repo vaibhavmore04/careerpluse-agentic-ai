@@ -1,3 +1,4 @@
+import { CERTIFICATION } from '@content/modules/certification';
 import '@testing-library/jest-dom';
 import { describe, expect, it } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
@@ -5,6 +6,8 @@ import { MemoryRouter } from 'react-router-dom';
 import { ThemeProvider } from '@/adapters/themeAdapter';
 import { LearningProvider } from '@/services/learningStore';
 import { COURSE_MANIFEST } from '@content/manifest/courseManifest';
+import { AVAILABLE_LABS, AVAILABLE_LESSONS, AVAILABLE_QUIZZES } from '@content/modules/available';
+import { LessonActivityKeySchema } from '@content/schemas/curriculum';
 import { AppShell } from '@/components/layout/AppShell';
 import { CourseListingCard } from '@/components/landing/CourseListingCard';
 import { LandingJourneyMap } from '@/components/landing/LandingJourneyMap';
@@ -53,6 +56,33 @@ describe('CourseListingCard UI', () => {
 });
 
 describe('LandingJourneyMap UI', () => {
+  it('celebrates a newly earned unlock without celebrating restored progress', () => {
+    const lessonIds = AVAILABLE_LESSONS.filter(lesson => lesson.moduleId === 'mod-01').map(lesson => lesson.id);
+    const stages = LessonActivityKeySchema.options;
+    const completedFirstModule = {
+      ...MOCK_PROGRESS,
+      stageProgressMap: Object.fromEntries(lessonIds.map(id => [id, stages])),
+      appliedLessonIds: lessonIds,
+      passedLabIds: Object.values(AVAILABLE_LABS).filter(lab => lab.moduleId === 'mod-01').map(lab => lab.id),
+      passedQuizIds: [
+        ...Object.values(AVAILABLE_QUIZZES).filter(quiz => quiz.moduleId === 'mod-01').map(quiz => quiz.id),
+        'final-mod-01',
+      ],
+    };
+    const journey = (progress: typeof MOCK_PROGRESS | typeof completedFirstModule, scope: string | null) => (
+      <MemoryRouter>
+        <LandingJourneyMap phases={COURSE_MANIFEST.phases} progress={progress} progressScope={scope} />
+      </MemoryRouter>
+    );
+    const view = render(journey(MOCK_PROGRESS, null));
+    view.rerender(journey(completedFirstModule, 'first-account'));
+    expect(screen.queryByText('New module unlocked!')).toBe(null);
+    view.rerender(journey(MOCK_PROGRESS, 'second-account'));
+    expect(screen.queryByText('New module unlocked!')).toBe(null);
+    view.rerender(journey(completedFirstModule, 'second-account'));
+    expect(screen.getByText('New module unlocked!')).toBeInTheDocument();
+  });
+
   it('renders all 6 connected phase nodes and smoothly switches selected phase details', () => {
     render(
       <MemoryRouter>
@@ -116,27 +146,24 @@ describe('Course Completion Certificate & In-Memory PDF', () => {
     expect(screen.getAllByText('0/30')).toHaveLength(2);
     expect(screen.getByText('0/1000')).toBeInTheDocument();
 
-    // Dev-only Preview Certificate toggle (when DEV is truthy)
-    const previewBtn = screen.queryByRole('button', { name: /Preview Certificate/i });
+    // The sample is available without unlocking issuance.
+    const previewBtn = screen.queryByRole('button', { name: /Preview Sample Certificate/i });
     if (previewBtn) {
       fireEvent.click(previewBtn);
-      expect(screen.getByText('CP-AIM-SAMPLE01')).toBeInTheDocument();
+      expect(screen.getByText(/NOT A CREDENTIAL/)).toBeInTheDocument();
       expect(screen.getByText('Locked')).toBeInTheDocument();
     }
   });
 
   it('builds a valid landscape PDF 1.4 certificate blob in memory without downloading', async () => {
     const blob = buildCourseCertificatePdfBlob({
-      certId: 'CP-AIM-TEST1234',
-      uid: 'user-1',
+      ...CERTIFICATION,
+      certId: 'CP-AIM-ABCDEF0123',
       studentName: 'Ada Lovelace',
-      courseId: 'agentic-genai-master',
-      courseTitle: 'Master Program in Agentic AI & Generative AI',
-      achievement: 'AI Master',
-      xpEarned: 1000,
-      modulesCompleted: 30,
       issuedAt: '2026-12-14T10:00:00.000Z',
-      verifiedByFirebase: true,
+      status: 'valid',
+      issuerMode: 'emulator',
+      verificationUrl: 'http://localhost:5173/verify/CP-AIM-ABCDEF0123',
     });
 
     expect(blob.type).toBe('application/pdf');
@@ -144,6 +171,6 @@ describe('Course Completion Certificate & In-Memory PDF', () => {
     expect(text.startsWith('%PDF-1.4')).toBe(true);
     expect(text.includes('/MediaBox [0 0 792 612]')).toBe(true);
     expect(text.includes('Ada Lovelace')).toBe(true);
-    expect(text.includes('CP-AIM-TEST1234')).toBe(true);
+    expect(text.includes('CP-AIM-ABCDEF0123')).toBe(true);
   });
 });

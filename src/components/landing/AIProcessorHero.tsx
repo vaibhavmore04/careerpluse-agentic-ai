@@ -63,6 +63,15 @@ export function AIProcessorHero() {
     <figure ref={host} className="processor-hero" data-rendering={rendering ? 'webgl' : 'static'}
       aria-label="AI processor connected to Generative AI, Agentic AI, Python, and LLM and RAG">
       <div className="processor-atmosphere" aria-hidden="true" />
+      <div className="processor-depth processor-depth--back" aria-hidden="true">
+        <div className="processor-energy"><span /></div>
+        <svg viewBox="0 0 640 440" className="processor-neural">
+          <path d="M35 191 85 168 120 218 62 247 35 191 120 218 M85 168 62 247 M518 191 568 153 609 206 563 242 518 191 609 206 M568 153 563 242" />
+          {[[35, 191], [85, 168], [120, 218], [62, 247], [518, 191], [568, 153], [609, 206], [563, 242]].map(([x, y]) => (
+            <circle key={x} cx={x} cy={y} r="3" />
+          ))}
+        </svg>
+      </div>
       <div className="processor-static" aria-hidden="true">
         <div className="processor-static-base" />
         <div className="processor-static-die">AI</div>
@@ -76,12 +85,23 @@ export function AIProcessorHero() {
           </g>
         ))}
       </svg>
+      <div className="processor-depth processor-depth--front" aria-hidden="true">
+        <div className="processor-cube processor-cube--upper"><i /><i /><i /></div>
+        <div className="processor-cube processor-cube--lower"><i /><i /><i /></div>
+        <code className="processor-code processor-code--init">agent.init()<br /><span>tools: ready</span></code>
+        <code className="processor-code processor-code--run">await agent.run()<br /><span>trace: active</span></code>
+      </div>
       {technologies.map(({ label, Icon }, index) => (
         <div key={label} className={`processor-label processor-label-${index + 1}`}>
           <Icon aria-hidden="true" />
           <span>{label}</span>
         </div>
       ))}
+      <ul className="processor-highlights" aria-label="Course highlights">
+        <li><strong>30</strong> modules</li>
+        <li><strong>93</strong> labs</li>
+        <li><strong>1,000</strong> XP</li>
+      </ul>
     </figure>
   );
 }

@@ -1,8 +1,6 @@
-import { useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { motion, useReducedMotion } from 'framer-motion';
-import { CheckCircle2, Cpu, Lock, Sparkles, Trophy, Zap } from 'lucide-react';
-import { Badge, Button, Card, cn } from '@/components/ui/Primitives';
+import { useEffect, useRef, useState } from 'react';
+import { Bot, Brain, Cpu, Layers, Lock, Network, Sparkles, Terminal, Wand2, Wrench } from 'lucide-react';
+import { Badge, ButtonLink, Card, cn } from '@/components/ui/Primitives';
 
 export interface SkillNodeDef {
   key: string;
@@ -77,11 +75,25 @@ export const SKILL_TREE_NODES: SkillNodeDef[] = [
   },
 ];
 
+const NODE_ICONS: Record<string, typeof Brain> = {
+  'ai-foundations': Brain,
+  'ml-mental-models': Layers,
+  'generative-ai': Wand2,
+  'llm-basics': Cpu,
+  tokenization: Terminal,
+  'multimodal-ai': Sparkles,
+  'agent-loops': Bot,
+  'tool-use': Wrench,
+  'ai-architecture': Network,
+};
+
 const BRANCHES: Array<{ name: SkillNodeDef['branch']; accent: string }> = [
-  { name: 'Foundations', accent: 'from-violet-500 to-indigo-500' },
-  { name: 'GenAI Core', accent: 'from-blue-500 to-cyan-500' },
-  { name: 'Agentic Systems', accent: 'from-cyan-500 to-emerald-500' },
+  { name: 'Foundations', accent: 'from-blue-600 to-indigo-600' },
+  { name: 'GenAI Core', accent: 'from-indigo-600 to-violet-600' },
+  { name: 'Agentic Systems', accent: 'from-violet-600 to-blue-600' },
 ];
+const NODES_BY_KEY = Object.fromEntries(SKILL_TREE_NODES.map(node => [node.key, node]));
+const EDGES = SKILL_TREE_NODES.flatMap(({ key, dependsOn }) => dependsOn ? [{ key, from: dependsOn }] : []);
 
 function getSkillTier(score: number) {
   if (score >= 80) return { label: 'Verified', variant: 'emerald' as const };
@@ -97,56 +109,76 @@ export function InteractiveSkillTree({
   skillScores: Record<string, number>;
   resumeHref: string;
 }) {
-  const reducedMotion = useReducedMotion();
   const [selectedKey, setSelectedKey] = useState<string>('ai-foundations');
-
-  const selectedNode = useMemo(
-    () => SKILL_TREE_NODES.find((n) => n.key === selectedKey) ?? SKILL_TREE_NODES[0],
-    [selectedKey]
-  );
-
-  const averageMastery = useMemo(() => {
-    const total = SKILL_TREE_NODES.reduce((sum, n) => sum + (skillScores[n.key] ?? 0), 0);
-    return Math.round(total / SKILL_TREE_NODES.length);
-  }, [skillScores]);
+  const field = useRef<HTMLDivElement>(null);
+  const [paths, setPaths] = useState<Record<string, string>>({});
+  const selectedNode = NODES_BY_KEY[selectedKey];
+  const averageMastery = Math.round(SKILL_TREE_NODES.reduce((sum, n) => sum + (skillScores[n.key] ?? 0), 0) / SKILL_TREE_NODES.length);
 
   const verifiedCount = SKILL_TREE_NODES.filter((n) => (skillScores[n.key] ?? 0) >= 80).length;
   const selectedScore = skillScores[selectedNode.key] ?? 0;
   const selectedTier = getSkillTier(selectedScore);
   const parentNode = selectedNode.dependsOn
-    ? SKILL_TREE_NODES.find((n) => n.key === selectedNode.dependsOn)
+    ? NODES_BY_KEY[selectedNode.dependsOn]
     : undefined;
 
+  useEffect(() => {
+    const graph = field.current;
+    if (!graph || typeof ResizeObserver === 'undefined') return;
+    const nodes = [...graph.querySelectorAll<HTMLElement>('[data-skill-node]')];
+    const observer = new ResizeObserver(() => {
+      const boxes = Object.fromEntries(nodes.map(node => {
+        let left = 0;
+        let top = 0;
+        for (let parent: HTMLElement | null = node; parent && parent !== graph; parent = parent.offsetParent as HTMLElement | null) {
+          left += parent.offsetLeft;
+          top += parent.offsetTop;
+        }
+        return [node.dataset.skillNode!, { x: left + node.offsetWidth / 2, y: top + node.offsetHeight / 2 }];
+      }));
+      setPaths(Object.fromEntries(EDGES.map(({ key, from }) => {
+        const start = boxes[from];
+        const end = boxes[key];
+        const bend = (start.x + end.x) / 2;
+        return [key, `M${start.x},${start.y} C${bend},${start.y} ${bend},${end.y} ${end.x},${end.y}`];
+      })));
+    });
+    observer.observe(graph);
+    nodes.forEach(node => observer.observe(node));
+    return () => observer.disconnect();
+  }, []);
+
   return (
-    <Card interaction="spotlight" reveal className="p-6 space-y-5">
+    <Card reveal className="command-skills space-y-4 p-4 sm:p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <div className="flex items-center gap-2">
-            <Badge variant="violet">Interactive AI Skill Tree</Badge>
+            <h2 className="text-lg font-bold text-ink-primary">Interactive AI Skill Tree</h2>
             <Badge variant={verifiedCount > 0 ? 'emerald' : 'default'}>
               {verifiedCount}/{SKILL_TREE_NODES.length} Verified
             </Badge>
           </div>
-          <h2 className="mt-2 text-lg font-extrabold text-ink-primary">
-            Neural Skill Mastery ({averageMastery}%)
-          </h2>
-          <p className="text-xs text-ink-secondary">
-            Earned strictly by completing mission stages, coding challenges, and knowledge checks.
-          </p>
+          <p className="mt-1 text-sm text-ink-secondary">{averageMastery}% average mastery across mapped skills</p>
         </div>
         <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-500/15 text-amber-500">
-          <Trophy className="h-5 w-5" />
+          <Network className="h-5 w-5" aria-hidden="true" />
         </div>
       </div>
 
       {/* 3-Branch Interactive Tree */}
-      <div className="grid gap-4 md:grid-cols-3">
+      <div ref={field} className="command-skill-field relative grid gap-5 sm:grid-cols-3 sm:gap-4">
+        <svg className="command-skill-links pointer-events-none absolute inset-0 h-full w-full overflow-visible" aria-hidden="true">
+          {EDGES.map(({ key, from }) => (
+            <path key={key} d={paths[key]} data-active={selectedKey === key || selectedKey === from}
+              data-trained={(skillScores[from] ?? 0) > 0 && (skillScores[key] ?? 0) > 0} />
+          ))}
+        </svg>
         {BRANCHES.map((branch) => {
           const branchNodes = SKILL_TREE_NODES.filter((n) => n.branch === branch.name);
           return (
             <div
               key={branch.name}
-              className="relative rounded-2xl border border-line bg-surface-subtle/60 p-3.5 space-y-3"
+              className="relative min-w-0 space-y-2"
             >
               <div className="flex items-center justify-between">
                 <span className="text-[11px] font-bold uppercase tracking-wider text-ink-muted">
@@ -155,70 +187,28 @@ export function InteractiveSkillTree({
                 <span className={cn('h-1.5 w-10 rounded-full bg-gradient-to-r', branch.accent)} />
               </div>
 
-              <div className="relative space-y-2.5">
-                {branchNodes.map((node, idx) => {
+              <div className="relative grid grid-cols-2 gap-x-2 gap-y-4">
+                {branchNodes.map((node) => {
                   const score = skillScores[node.key] ?? 0;
                   const tier = getSkillTier(score);
                   const isSelected = selectedKey === node.key;
-                  const depScore = node.dependsOn ? (skillScores[node.dependsOn] ?? 0) : 100;
-                  const pathLit = depScore > 0 || score > 0;
-
+                  const NodeIcon = NODE_ICONS[node.key] ?? Cpu;
                   return (
-                    <div key={node.key} className="relative">
-                      {idx > 0 && (
-                        <div
-                          aria-hidden="true"
-                          className={cn(
-                            'mx-auto -mt-2.5 mb-0.5 h-3 w-0.5 transition-colors',
-                            pathLit ? 'bg-gradient-to-b from-violet-500 to-cyan-400' : 'bg-line-strong'
-                          )}
-                        />
-                      )}
-                      <motion.button
-                        type="button"
-                        onClick={() => setSelectedKey(node.key)}
-                        whileHover={reducedMotion ? undefined : { y: -2 }}
-                        whileTap={reducedMotion ? undefined : { scale: 0.985 }}
-                        aria-pressed={isSelected}
-                        className={cn(
-                          'w-full rounded-xl border p-3 text-left transition-all',
-                          isSelected
-                            ? 'border-violet-500 bg-surface-card shadow-md ring-1 ring-violet-500/40'
-                            : score > 0
-                              ? 'border-line-strong bg-surface-card hover:border-violet-500/50'
-                              : 'border-line bg-surface-base/90 hover:border-line-strong'
-                        )}
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="inline-flex items-center gap-1.5 text-xs font-bold text-ink-primary">
-                            {score >= 80 ? (
-                              <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-500" />
-                            ) : score > 0 ? (
-                              <Zap className="h-3.5 w-3.5 shrink-0 text-violet-500" />
-                            ) : (
-                              <Lock className="h-3.5 w-3.5 shrink-0 text-ink-muted" />
-                            )}
-                            {node.label}
-                          </span>
-                          <span className="font-mono text-[11px] font-bold text-ink-secondary">
-                            {score}%
-                          </span>
-                        </div>
-                        <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-surface-subtle">
-                          <div
-                            className={cn(
-                              'h-full rounded-full transition-all duration-500 bg-gradient-to-r',
-                              score >= 80 ? 'from-emerald-500 to-cyan-400' : branch.accent
-                            )}
-                            style={{ width: `${score}%` }}
-                          />
-                        </div>
-                        <div className="mt-1.5 flex items-center justify-between text-[10px] text-ink-muted">
-                          <span>{tier.label}</span>
-                          {node.dependsOn && <span>Requires {SKILL_TREE_NODES.find((s) => s.key === node.dependsOn)?.label}</span>}
-                        </div>
-                      </motion.button>
-                    </div>
+                    <button
+                      key={node.key}
+                      type="button"
+                      onClick={() => setSelectedKey(node.key)}
+                      aria-pressed={isSelected}
+                      data-verified={score >= 80}
+                      className="command-skill-node"
+                    >
+                      <span data-skill-node={node.key} className="command-skill-orb" aria-hidden="true">
+                        <NodeIcon size={23} />
+                        {score === 0 && <Lock className="command-node-lock" />}
+                      </span>
+                      <strong className="text-xs leading-tight text-ink-primary">{node.label}</strong>
+                      <small className="text-[10px] leading-tight text-ink-secondary">{tier.label} <span aria-hidden="true">&middot;</span> <strong>{score}%</strong></small>
+                    </button>
                   );
                 })}
               </div>
@@ -245,17 +235,8 @@ export function InteractiveSkillTree({
           <p className="text-xs text-ink-secondary">{selectedNode.description}</p>
         </div>
         <div className="flex shrink-0 items-center gap-2">
-          <Link to={resumeHref}>
-            <Button size="sm" magnetic>
-              Train in Mission
-            </Button>
-          </Link>
-          <Link to="/workbench">
-            <Button size="sm" variant="secondary">
-              <Cpu className="h-3.5 w-3.5" />
-              Workbench
-            </Button>
-          </Link>
+          <ButtonLink to={resumeHref} size="sm" magnetic>Train in Mission</ButtonLink>
+          <ButtonLink to="/workbench" size="sm" variant="secondary"><Cpu className="h-3.5 w-3.5" /> Workbench</ButtonLink>
         </div>
       </div>
     </Card>

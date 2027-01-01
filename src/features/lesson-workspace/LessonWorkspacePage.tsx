@@ -1,34 +1,43 @@
-import { isModuleUnlocked } from '@content/modules/courseProgress';
+import { ModuleGame } from './ModuleGame';
+import { StudioLearningMap, StudioLessonAtlas, StudioModuleIcon } from './StudioAtlas';
+import { StudioDecision } from './StudioDecision';
+import { StudioStudyHub } from './StudioStudyHub';
+import { enrichStudioLesson } from '@content/modules/enrichStudioLesson';
+import { StudioSyllabus } from './StudioSyllabus';
+import { StudioConceptMap, StudioGame } from './StudioActivities';
+import { getStudioStudy } from '@content/modules/studioStudy';
+import { getCompletedStages, isModuleUnlocked } from '@content/modules/courseProgress';
 import { ModuleAssessment } from './ModuleAssessment';
 import { ProgressBar } from '@/features/profile/LearningProgressUI';
-import { useEffect, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { useEffect, useMemo, useState } from 'react';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import {
   AlertTriangle,
   ArrowLeft,
   ArrowRight,
+  Bookmark,
   BookOpen,
   Bot,
-  Briefcase,
   CheckCircle2,
   CheckSquare,
-  ChevronRight,
+  ChevronDown,
   Clock,
   Code2,
   Compass,
+  Cpu,
   Download,
   FileText,
   FolderOpen,
   HelpCircle,
+  LayoutGrid,
+  Lightbulb,
   Maximize2,
   Minimize2,
   PanelLeftClose,
   PanelLeftOpen,
   PanelRightClose,
   PanelRightOpen,
-  PlayCircle,
   Send,
-  Sliders,
   Sparkles,
   Target,
 } from 'lucide-react';
@@ -37,37 +46,46 @@ import { useCourseManifest, useModuleLessons } from '@/hooks/useCurriculumData';
 import { useLearning } from '@/services/learningStore';
 import { LessonPrediction } from './LessonPrediction';
 import { downloadLessonStudyPdf } from '@/lib/pdfGenerator';
-import { Badge, Button, Card, cn } from '@/components/ui/Primitives';
+import { Badge, Button, Card, cn, LoadingPanel } from '@/components/ui/Primitives';
 import { ContentBlockRenderer } from '@/components/blocks/ContentBlockRenderer';
+import './lessonWorkspace.css';
 
 const STAGE_ICONS: Record<LearningStageKey, typeof Compass> = {
-  discover: Compass,
-  watch: PlayCircle,
-  understand: BookOpen,
-  experiment: Sliders,
-  build: Code2,
-  evaluate: CheckSquare,
-  apply: Briefcase,
-  reflect: Sparkles,
+  learn: BookOpen,
+  explore: Compass,
+  practice: Code2,
+  challenge: CheckSquare,
+  review: Sparkles,
 };
 
-export function LessonWorkspacePage() {
+const STAGE_HINTS: Record<LearningStageKey, string> = {
+  learn: 'Read the objectives and trace the diagram before moving on—no memorization needed.',
+  explore: 'Make a prediction first. Compare the simulated result with the workflow and explain any difference.',
+  practice: 'Read the Starter Code Guide, run the checks early, and use Hints or the Debugger Tip if an error appears.',
+  challenge: 'Read each scenario carefully—even wrong options explain why a design choice fails in practice.',
+  review: 'Flip through the flashcards, download your PDF notes, and write a short reflection in your own words.',
+};
+
+export function LessonWorkspacePage({ initialView = 'lesson' }: { initialView?: 'hub' | 'lesson' }) {
   const { moduleId = 'mod-01', lessonId = 'les-01-01' } = useParams();
   const navigate = useNavigate();
+  const { hash } = useLocation();
+  const [studioView, setStudioView] = useState<'hub' | 'lesson'>(initialView);
   const { data: manifestRes } = useCourseManifest();
   const moduleMeta = manifestRes.data.phases
     .flatMap((p) => p.modules)
     .find((m) => m.id === moduleId);
   const { data: lessonsRes } = useModuleLessons(moduleId);
   const lessons = lessonsRes.data;
-  const lesson = lessons.find((l) => l.id === lessonId) ?? lessons[0];
+  const storedLesson = lessons.find((l) => l.id === lessonId) ?? lessons[0];
+  const lesson = useMemo(() => storedLesson && enrichStudioLesson(storedLesson), [storedLesson]);
 
-  const [activeStage, setActiveStage] = useState<LearningStageKey>('discover');
+  const [activeStage, setActiveStage] = useState<LearningStageKey>('learn');
   const [prediction, setPrediction] = useState<{ lessonId: string; choice: number }>();
   const [stageSaveError, setStageSaveError] = useState('');
   const [stageReward, setStageReward] = useState<{ lessonId: string; xp: number }>();
   const [savingStage, setSavingStage] = useState(false);
-  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [sidebarOpen, setSidebarOpen] = useState(() => typeof window.matchMedia !== 'function' || window.matchMedia('(min-width: 58rem)').matches);
   const [resourcesOpen, setResourcesOpen] = useState(false);
   const [resourceTab, setResourceTab] = useState<'tutor' | 'notes' | 'reference'>('tutor');
   const [focusMode, setFocusMode] = useState(false);
@@ -80,6 +98,23 @@ export function LessonWorkspacePage() {
   const [noteSaved, setNoteSaved] = useState(false);
   const [reflectionDraft, setReflectionDraft] = useState<{ key: string; value: string }>();
   const [reflectionSaved, setReflectionSaved] = useState(false);
+  const [showStageHint, setShowStageHint] = useState(false);
+  const [bookmarks, setBookmarks] = useState<string[]>(() => {
+    try {
+      const raw = localStorage.getItem('cp_lesson_bookmarks');
+      return raw ? (JSON.parse(raw) as string[]) : [];
+    } catch {
+      return [];
+    }
+  });
+  const [recentLessonIds, setRecentLessonIds] = useState<string[]>(() => {
+    try {
+      const raw = localStorage.getItem('cp_recent_lessons');
+      return raw ? (JSON.parse(raw) as string[]) : [];
+    } catch {
+      return [];
+    }
+  });
 
   const {
     backendMode,
@@ -100,8 +135,9 @@ export function LessonWorkspacePage() {
     ? reflectionDraft.value : progress.personalReflections[currentLessonId] ?? '';
 
   useEffect(() => {
-    if (lesson) {
-      setActiveStage('discover');
+    if (lesson && progressReady !== false) {
+      const completed = getCompletedStages(progress, lesson.id);
+      setActiveStage(LEARNING_STAGES_META.find(stage => !completed.includes(stage.key))?.key ?? 'review');
       setPrediction(undefined);
       setStageSaveError('');
       setStageReward(undefined);
@@ -109,11 +145,25 @@ export function LessonWorkspacePage() {
       setReflectionDraft(undefined);
       setNoteSaved(false);
       setReflectionSaved(false);
+      setRecentLessonIds(prev => {
+        const next = [lesson.id, ...prev.filter(id => id !== lesson.id)].slice(0, 6);
+        try {
+          localStorage.setItem('cp_recent_lessons', JSON.stringify(next));
+        } catch {
+          // Ignore storage quota errors
+        }
+        return next;
+      });
     }
-  }, [lesson?.id, user?.uid]);
+  }, [lesson?.id, user?.uid, progressReady]);
+
+  useEffect(() => {
+    if (!['#module-boss', '#module-game'].includes(hash) || !progressReady) return;
+    document.getElementById(hash.slice(1))?.scrollIntoView({ block: 'start' });
+  }, [hash, currentLessonId, progressReady]);
 
   if (progressReady === false) {
-    return <p role="status" className="mx-auto max-w-3xl px-4 py-16 text-center text-ink-secondary">Loading learning progress…</p>;
+    return <LoadingPanel>Loading learning progress…</LoadingPanel>;
   }
 
   if (lesson && !(previewEnabled && moduleMeta?.contentReadiness === 'complete') && !isModuleUnlocked(moduleId, progress)) {
@@ -144,12 +194,13 @@ export function LessonWorkspacePage() {
     );
   }
 
-  const completedStages = progress.stageProgressMap[lesson.id] ?? [];
+  const study = getStudioStudy(moduleId, lesson.order);
+  const completedStages = getCompletedStages(progress, lesson.id);
   const activeStageIndex = LEARNING_STAGES_META.findIndex((s) => s.key === activeStage);
   const activeStageMeta = LEARNING_STAGES_META[activeStageIndex];
   const stageBlocks = lesson.stages[activeStage].filter((block) => block.type !== 'video');
   const lessonIdx = lessons.findIndex((l) => l.id === lesson.id);
-  const prevLesson = lessons[lessonIdx - 1];
+  const previousLesson = lessons[lessonIdx - 1];
   const nextLesson = lessons[lessonIdx + 1];
 
   const handleCompleteStageAndNext = async () => {
@@ -160,7 +211,6 @@ export function LessonWorkspacePage() {
         moduleId,
         lesson.id,
         activeStage,
-        lesson.skillTags,
         prediction?.lessonId === lesson.id ? prediction.choice : undefined
       );
       setStageReward({ lessonId: lesson.id, xp: xpAwarded });
@@ -219,55 +269,88 @@ export function LessonWorkspacePage() {
 
   const showSidebar = sidebarOpen && !focusMode;
   const showResources = resourcesOpen && !focusMode;
+  const isBookmarked = bookmarks.includes(currentLessonId);
+
+  const toggleBookmark = () => {
+    setBookmarks((prev) => {
+      const next = prev.includes(currentLessonId)
+        ? prev.filter((id) => id !== currentLessonId)
+        : [...prev, currentLessonId];
+      if (!previewEnabled) {
+        try {
+          localStorage.setItem('cp_lesson_bookmarks', JSON.stringify(next));
+        } catch {
+          // Ignore storage quota errors
+        }
+      }
+      return next;
+    });
+  };
 
   return (
-    <div className="mx-auto max-w-[1480px] px-4 py-6 sm:px-6">
-      {/* Workspace Header */}
-      <div className="mb-6 flex flex-col gap-4 rounded-2xl border border-line bg-surface-card p-5 lg:flex-row lg:items-center lg:justify-between">
-        <div className="space-y-1.5">
-          <div className="flex flex-wrap items-center gap-2 text-xs text-ink-muted">
-            <Link to="/roadmap" className="inline-flex items-center gap-1 font-semibold hover:text-ink-primary transition-colors">
-              <ArrowLeft className="h-3.5 w-3.5" />
-              AI Mission Map
-            </Link>
-            <span>•</span>
-            <span className="font-semibold text-violet-600 dark:text-violet-300">
-              Module {String(moduleMeta.number).padStart(2, '0')}: {moduleMeta.title}
-            </span>
-            <span>•</span>
-            <span className="inline-flex items-center gap-1">
-              <Clock className="h-3.5 w-3.5" /> {lesson.estimatedMinutes} min mission
-            </span>
+    <div className="studio-shell mx-auto max-w-[1440px] px-4 py-5 sm:px-6">
+      {/* Compact Two-Column Workspace Header */}
+      <header className="studio-hero mb-4">
+        <div className="studio-hero-info flex min-w-0 items-center gap-3">
+          <div className="studio-hero-emblem shrink-0" aria-hidden="true">
+            <StudioModuleIcon module={moduleMeta.number} />
           </div>
-          <h1 className="text-2xl font-extrabold tracking-tight text-ink-primary">
-            Mission {lesson.order} of {lessons.length}: {lesson.title}
-          </h1>
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-ink-muted">
+              <Link to="/roadmap" className="inline-flex items-center gap-1 font-semibold hover:text-ink-primary transition-colors">
+                <ArrowLeft className="h-3 w-3" />
+                AI Mission Map
+              </Link>
+              <span aria-hidden="true">•</span>
+              <span className="font-bold text-violet-600 dark:text-violet-300">
+                Module {String(moduleMeta.number).padStart(2, '0')}: {moduleMeta.title}
+              </span>
+              <span aria-hidden="true">•</span>
+              <span className="inline-flex items-center gap-1">
+                <Clock className="h-3 w-3" /> {lesson.estimatedMinutes} min
+              </span>
+              {previewEnabled && (
+                <>
+                  <span aria-hidden="true">•</span>
+                  <Badge variant="amber">Preview</Badge>
+                </>
+              )}
+            </div>
+            <h1 className="studio-hero-title">
+              {lesson.title}
+            </h1>
+          </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          {previewEnabled && <Badge variant="amber">Preview · No XP or saved progress</Badge>}
+        <div className="studio-hero-toolbar" role="toolbar" aria-label="Lesson actions">
           <Button
             size="sm"
-            variant="ghost"
-            onClick={() => setSidebarOpen((s) => !s)}
-            aria-label="Toggle stage navigation"
+            variant={studioView === 'hub' ? 'primary' : 'secondary'}
+            onClick={() => setStudioView(v => (v === 'hub' ? 'lesson' : 'hub'))}
+            className="studio-toolbar-btn"
           >
-            {showSidebar ? (
-              <PanelLeftClose className="h-4 w-4" />
-            ) : (
-              <PanelLeftOpen className="h-4 w-4" />
-            )}
-            <span className="hidden sm:inline">{showSidebar ? 'Hide Stages' : 'Show Stages'}</span>
+            <LayoutGrid className="h-3.5 w-3.5 shrink-0" />
+            <span>{studioView === 'hub' ? 'Back to Lesson' : 'Study Hub'}</span>
           </Button>
 
           <Button
             size="sm"
-            variant={focusMode ? 'primary' : 'secondary'}
-            onClick={() => setFocusMode((f) => !f)}
+            variant={isBookmarked ? 'primary' : 'secondary'}
+            onClick={toggleBookmark}
+            aria-pressed={isBookmarked}
+            aria-label={isBookmarked ? 'Remove bookmark' : 'Bookmark mission'}
+            className="studio-toolbar-btn"
           >
-            {focusMode ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
-            {focusMode ? 'Exit Focus Mode' : 'Focus Mode'}
+            <Bookmark className="h-3.5 w-3.5 shrink-0" />
+            <span className="hidden sm:inline">{isBookmarked ? 'Bookmarked' : 'Bookmark'}</span>
           </Button>
+
+          <Link to="/workbench" className="shrink-0">
+            <Button size="sm" variant="secondary" className="studio-toolbar-btn">
+              <Cpu className="h-3.5 w-3.5 shrink-0" />
+              <span className="hidden sm:inline">AI Lab</span>
+            </Button>
+          </Link>
 
           <Button
             size="sm"
@@ -276,362 +359,317 @@ export function LessonWorkspacePage() {
               if (focusMode) setFocusMode(false);
               setResourcesOpen((v) => !v);
             }}
+            aria-controls="studio-resources"
             aria-expanded={showResources}
+            className="studio-toolbar-btn"
           >
-            {showResources ? <PanelRightClose className="h-4 w-4" /> : <PanelRightOpen className="h-4 w-4" />}
+            {showResources ? <PanelRightClose className="h-3.5 w-3.5 shrink-0" /> : <PanelRightOpen className="h-3.5 w-3.5 shrink-0" />}
             <span>{showResources ? 'Hide Resources' : 'Resources & Tutor'}</span>
           </Button>
+
+          <Button
+            size="sm"
+            variant="secondary"
+            aria-controls="studio-syllabus"
+            aria-expanded={showSidebar}
+            onClick={() => setSidebarOpen((s) => !s)}
+            aria-label="Toggle mission list"
+            className="studio-toolbar-btn"
+          >
+            {showSidebar ? (
+              <PanelLeftClose className="h-3.5 w-3.5 shrink-0" />
+            ) : (
+              <PanelLeftOpen className="h-3.5 w-3.5 shrink-0" />
+            )}
+            <span>{showSidebar ? 'Hide Syllabus' : 'Show Syllabus'}</span>
+          </Button>
+
+          <Button
+            size="sm"
+            variant={focusMode ? 'primary' : 'secondary'}
+            onClick={() => setFocusMode((f) => !f)}
+            className="studio-toolbar-btn"
+          >
+            {focusMode ? <Minimize2 className="h-3.5 w-3.5 shrink-0" /> : <Maximize2 className="h-3.5 w-3.5 shrink-0" />}
+            <span>{focusMode ? 'Exit Focus Mode' : 'Focus Mode'}</span>
+          </Button>
         </div>
-      </div>
+      </header>
 
-      {/* 3-Zone Workspace Grid */}
-      <div className="grid gap-6 lg:grid-cols-12 items-start">
-        {/* Zone 1: Left Stage Navigation & Module Missions */}
+      {studioView === 'hub' ? (
+        <StudioStudyHub
+          bookmarks={bookmarks}
+          recentLessonIds={recentLessonIds}
+          onOpenLesson={(targetModId, targetLessonId) => {
+            setStudioView('lesson');
+            navigate(`/learn/${targetModId}/${targetLessonId}`);
+          }}
+          onToggleBookmark={(targetLessonId) => {
+            setBookmarks(prev => {
+              const next = prev.includes(targetLessonId)
+                ? prev.filter(id => id !== targetLessonId)
+                : [...prev, targetLessonId];
+              if (!previewEnabled) {
+                try {
+                  localStorage.setItem('cp_lesson_bookmarks', JSON.stringify(next));
+                } catch {
+                  // Ignore storage quota errors
+                }
+              }
+              return next;
+            });
+          }}
+        />
+      ) : (
+      <div className="studio-layout" data-syllabus={showSidebar} data-resources={showResources}>
         {showSidebar && (
-          <aside className="space-y-4 lg:col-span-3 lg:sticky lg:top-20">
-            <Card interaction="spotlight" className="p-4 space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold uppercase tracking-wider text-ink-muted">
-                  8-Stage Mission Loop
-                </span>
-                <Badge variant="violet">{completedStages.length}/8</Badge>
-              </div>
-              <ProgressBar value={completedStages.length} max={8} label="Lesson stages completed" />
-
-              <nav aria-label="Mission stage navigation" className="relative space-y-1.5 pt-1">
-                {LEARNING_STAGES_META.map((st, idx) => {
-                  const Icon = STAGE_ICONS[st.key];
-                  const isActive = st.key === activeStage;
-                  const isDone = completedStages.includes(st.key);
-                  return (
-                    <button
-                      key={st.key}
-                      type="button"
-                      onClick={() => setActiveStage(st.key)}
-                      aria-current={isActive ? 'step' : undefined}
-                      className={cn(
-                        'group relative flex w-full items-center justify-between gap-2.5 rounded-xl border px-3 py-2.5 text-left transition-all duration-200 hover:translate-x-0.5',
-                        isActive
-                          ? 'border-violet-500 bg-violet-500/15 shadow-sm ring-1 ring-violet-500/35'
-                          : isDone
-                            ? 'border-emerald-500/30 bg-emerald-500/10 hover:border-emerald-500/50'
-                            : 'border-line bg-surface-subtle/50 hover:border-line-strong hover:bg-surface-subtle'
-                      )}
-                    >
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <span
-                          className={cn(
-                            'flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border text-xs font-bold transition-colors',
-                            isActive
-                              ? 'border-violet-400 bg-violet-600 text-white'
-                              : isDone
-                                ? 'border-emerald-400/50 bg-emerald-500/20 text-emerald-600 dark:text-emerald-300'
-                                : 'border-line bg-surface-card text-ink-muted group-hover:text-ink-primary'
-                          )}
-                        >
-                          <Icon className="h-3.5 w-3.5" />
-                        </span>
-                        <div className="min-w-0">
-                          <div className="text-xs font-bold text-ink-primary truncate">{st.label}</div>
-                          <div className="text-[10px] text-ink-muted">Stage 0{idx + 1}</div>
-                        </div>
-                      </div>
-                      {isDone ? (
-                        <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-500" />
-                      ) : (
-                        <ChevronRight
-                          className={cn(
-                            'h-3.5 w-3.5 shrink-0 transition-transform group-hover:translate-x-0.5',
-                            isActive ? 'text-violet-500' : 'text-ink-muted'
-                          )}
-                        />
-                      )}
-                    </button>
-                  );
-                })}
-              </nav>
-            </Card>
-
-            {/* Module Missions List */}
-            <Card className="p-4 space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold uppercase tracking-wider text-ink-muted">
-                  Module {String(moduleMeta.number).padStart(2, '0')} Missions
-                </span>
-                <Badge variant="emerald">
-                  {lessons.filter((l) => progress.completedLessonIds.includes(l.id)).length}/
-                  {lessons.length}
-                </Badge>
-              </div>
-              <div className="space-y-1.5 max-h-60 overflow-y-auto pr-1">
-                {lessons.map((l) => {
-                  const active = l.id === lesson.id;
-                  const done = progress.completedLessonIds.includes(l.id);
-                  const stages = progress.stageProgressMap[l.id]?.length ?? 0;
-                  return (
-                    <Link
-                      key={l.id}
-                      to={`/learn/${moduleId}/${l.id}`}
-                      className={cn(
-                        'flex items-start gap-2.5 rounded-xl border p-2.5 text-xs transition-all hover:translate-x-0.5',
-                        active
-                          ? 'border-violet-500 bg-violet-500/15 text-ink-primary'
-                          : 'border-transparent hover:bg-surface-subtle text-ink-secondary'
-                      )}
-                    >
-                      {done ? (
-                        <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-500" />
-                      ) : (
-                        <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border border-line-strong font-mono text-[10px]">
-                          {l.order}
-                        </span>
-                      )}
-                      <div className="min-w-0 flex-1">
-                        <div className="font-semibold leading-snug text-ink-primary">{l.title}</div>
-                        <div className="mt-0.5 flex items-center gap-2 text-[11px] text-ink-muted">
-                          <span>{l.estimatedMinutes}m</span>
-                          <span>• {stages}/8 stages</span>
-                        </div>
-                      </div>
-                    </Link>
-                  );
-                })}
-              </div>
-
-              <div className="flex items-center justify-between border-t border-line pt-3">
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  disabled={!prevLesson}
-                  onClick={() => prevLesson && navigate(`/learn/${moduleId}/${prevLesson.id}`)}
-                >
-                  <ArrowLeft className="h-3.5 w-3.5" /> Prev
-                </Button>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  disabled={!nextLesson}
-                  onClick={() => nextLesson && navigate(`/learn/${moduleId}/${nextLesson.id}`)}
-                >
-                  Next <ArrowRight className="h-3.5 w-3.5" />
-                </Button>
-              </div>
-            </Card>
-          </aside>
+          <StudioSyllabus key={moduleId} phases={manifestRes.data.phases} moduleId={moduleId} lessonId={lesson.id}
+            progress={progress} preview={previewEnabled} bookmarks={bookmarks} />
         )}
-
-        {/* Zone 2: Spacious Central Learning Area */}
-        <section
-          className={cn(
-            'space-y-6 min-w-0',
-            focusMode
-              ? 'lg:col-span-12 mx-auto w-full max-w-4xl'
-              : showSidebar && showResources
-                ? 'lg:col-span-6'
-                : showSidebar || showResources
-                  ? 'lg:col-span-9'
-                  : 'lg:col-span-12 mx-auto w-full max-w-5xl'
-          )}
-        >
-          {/* Active Stage Banner */}
-          <Card interaction="spotlight" className="p-5 flex flex-wrap items-center justify-between gap-3">
-            <div className="space-y-1">
+        <section className="studio-main min-w-0 space-y-5">
+          {/* Primary Five-Stage Tracker + Compact Expandable Mission Route Dropdown */}
+          <Card className="studio-progress space-y-3 p-3.5 sm:p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <Badge variant="violet">
-                  Stage 0{activeStageIndex + 1} of 08
-                </Badge>
-                <span className="text-xs font-semibold text-ink-muted">
-                  {completedStages.includes(activeStage) ? 'Completed' : 'In Progress'}
-                </span>
+                <span className="text-xs font-bold text-ink-secondary">Mission {lesson.order} Progress</span>
+                <Badge variant="violet">{completedStages.length}/{LEARNING_STAGES_META.length} stages</Badge>
               </div>
-              <h2 className="text-lg font-extrabold tracking-tight text-ink-primary">
-                Stage: {activeStageMeta.label}
-              </h2>
+              <details className="studio-route-dropdown">
+                <summary>
+                  <span>Module {String(moduleMeta.number).padStart(2, '0')} Route ({lessons.length} missions)</span>
+                  <ChevronDown size={14} aria-hidden="true" />
+                </summary>
+                <div className="studio-route-dropdown-body">
+                  <StudioLearningMap lessons={lessons} current={lesson} completed={progress.completedLessonIds} />
+                </div>
+              </details>
             </div>
 
-            {!showSidebar && (
-              <div className="flex items-center gap-2">
-                <Button size="sm" variant="secondary" onClick={() => setSidebarOpen(true)}>
-                  <PanelLeftOpen className="h-3.5 w-3.5" />
-                  All 8 Stages
-                </Button>
-              </div>
-            )}
+            <ProgressBar value={completedStages.length} max={LEARNING_STAGES_META.length} label="Lesson stages completed" />
+
+            <nav aria-label="Mission stage navigation" className="studio-stage-nav grid gap-1.5 sm:gap-2">
+              {LEARNING_STAGES_META.map(stage => {
+                const done = completedStages.includes(stage.key);
+                const isCurrent = stage.key === activeStage;
+                const Icon = STAGE_ICONS[stage.key];
+                return (
+                  <button
+                    key={stage.key}
+                    type="button"
+                    onClick={() => setActiveStage(stage.key)}
+                    aria-current={isCurrent ? 'step' : undefined}
+                    data-stage={stage.key}
+                    data-complete={done}
+                    disabled={savingStage}
+                    className="studio-stage-step"
+                  >
+                    <span className="studio-stage-medallion" aria-hidden="true">
+                      <Icon className="h-4 w-4" />
+                      {done && <CheckCircle2 className="studio-stage-check" />}
+                    </span>
+                    <span>{stage.label}</span>
+                    {done && <span className="sr-only"> completed</span>}
+                  </button>
+                );
+              })}
+            </nav>
           </Card>
 
-          {/* Module 01 Animated Intro Video (Module 1 only) */}
-          {moduleId === 'mod-01' && activeStage === 'discover' && (
-            <Card interaction="spotlight" className="p-5 space-y-3 border-violet-500/35">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <PlayCircle className="h-4 w-4 text-violet-500" />
-                  <h2 className="text-sm font-extrabold text-ink-primary">
-                    Module 01 Overview: AI &amp; GenAI Foundations (30s)
-                  </h2>
-                </div>
-                <Badge variant="violet">720p · Captions</Badge>
+          <div key={`${lesson.id}:${activeStage}`} data-stage={activeStage} className="studio-stage-content space-y-5">
+            <header className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                <h2 className="text-lg font-extrabold text-ink-primary">Stage: {activeStageMeta.label}</h2>
+                <p className="text-xs text-ink-secondary">
+                  {activeStageMeta.tagline}{activeStage === 'review' && ' · No additional XP'}
+                </p>
               </div>
-              <video
-                controls
-                preload="metadata"
-                playsInline
-                className="aspect-video w-full rounded-xl bg-[#0b1020] border border-line"
-                aria-label="Module 01 animated AI introduction"
+              <button
+                type="button"
+                onClick={() => setShowStageHint((v) => !v)}
+                aria-expanded={showStageHint}
+                className="inline-flex items-center gap-1 rounded-lg border border-line bg-surface-subtle px-2.5 py-1 text-xs font-semibold text-ink-secondary hover:text-ink-primary"
               >
-                <source src="/media/mod-01-intro.mp4" type="video/mp4" />
-                <track kind="captions" src="/media/mod-01-intro.en.vtt" srcLang="en" label="English" default />
-              </video>
-            </Card>
-          )}
+                <Lightbulb className="h-3.5 w-3.5 text-amber-500" />
+                Stage Tip
+              </button>
+            </header>
 
-          {/* Stage 1 Discover Banner */}
-          {activeStage === 'discover' && (
-            <Card className="p-6 border-blue-500/30 bg-blue-500/5 space-y-3.5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="text-base font-bold text-ink-primary">
-                  Learning Objectives &amp; Prerequisites
-                </h2>
-                <Badge variant="blue">Prerequisites: {lesson.prerequisites.join(', ')}</Badge>
+            {showStageHint && (
+              <div className="rounded-xl border border-amber-500/35 bg-amber-500/10 px-4 py-2.5 text-xs text-ink-primary">
+                <strong>Tip:</strong> {STAGE_HINTS[activeStage]}
               </div>
-              <ul className="space-y-2">
-                {lesson.objectives.map((obj) => (
-                  <li key={obj} className="flex items-start gap-2.5 text-sm leading-relaxed text-ink-secondary">
-                    <ChevronRight className="mt-1 h-4 w-4 shrink-0 text-blue-500" />
-                    <span className="text-ink-primary">{obj}</span>
-                  </li>
-                ))}
-              </ul>
-            </Card>
-          )}
-
-          {/* Stage Blocks */}
-          <div className="space-y-6">
-            {activeStage === 'watch' && (
-              <LessonPrediction
-                lessonId={lesson.id}
-                selected={prediction?.lessonId === lesson.id ? prediction.choice : undefined}
-                onSelect={(choice) => setPrediction({ lessonId: lesson.id, choice })}
-              />
             )}
-            {stageBlocks.map((block) => (
-              <ContentBlockRenderer key={block.id} block={block} lesson={lesson} />
-            ))}
-          </div>
 
-          {/* Stage 8 Reflect Additions */}
-          {activeStage === 'reflect' && (
-            <div className="space-y-6">
-              <Card className="p-6 space-y-4">
+            {activeStage === 'learn' && <StudioLessonAtlas lesson={lesson} module={moduleMeta.number} />}
+
+            {/* Learn objectives */}
+            {activeStage === 'learn' && (
+              <Card className="studio-objectives-card p-5 sm:p-6 space-y-3.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h2 className="text-base font-extrabold text-ink-primary">
-                    Mission Summary &amp; Key Takeaways
+                  <h2 className="flex items-center gap-2 text-base font-extrabold text-ink-primary">
+                    <Target className="h-4 w-4 text-violet-600 dark:text-violet-300" aria-hidden="true" />
+                    Learning Objectives &amp; Prerequisites
                   </h2>
-                  <Button size="sm" variant="secondary" onClick={() => downloadLessonStudyPdf(lesson)}>
-                    <Download className="h-3.5 w-3.5" />
-                    Quick PDF Export
-                  </Button>
+                  <Badge variant="blue" className="max-w-full whitespace-normal">Prerequisites: {lesson.prerequisites.join(', ')}</Badge>
                 </div>
-                <p className="text-sm leading-relaxed text-ink-secondary">{lesson.summary}</p>
-                <ul className="space-y-2">
-                  {lesson.keyTakeaways.map((kt) => (
-                    <li key={kt} className="flex items-start gap-2.5 text-sm text-ink-primary">
-                      <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-500" />
-                      <span>{kt}</span>
+                <ul className="grid gap-2 sm:grid-cols-2">
+                  {lesson.objectives.map((obj, idx) => (
+                    <li key={obj} className="flex items-start gap-2.5 rounded-xl border border-line bg-surface-card/80 p-3 text-sm leading-relaxed text-ink-secondary">
+                      <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-violet-500/15 text-[11px] font-bold text-violet-700 dark:text-violet-300">
+                        {idx + 1}
+                      </span>
+                      <span className="text-ink-primary">{obj}</span>
                     </li>
                   ))}
                 </ul>
               </Card>
+            )}
 
-              <Card className="p-6 space-y-4">
-                <h2 className="text-base font-extrabold text-ink-primary">Lesson Glossary</h2>
-                <div className="grid gap-3 sm:grid-cols-2">
-                  {lesson.glossary.map((g) => (
-                    <div
-                      key={g.term}
-                      className="rounded-xl border border-line bg-surface-subtle p-4 text-xs space-y-1.5"
-                    >
-                      <div className="font-bold text-violet-600 dark:text-violet-300">{g.term}</div>
-                      <div className="text-ink-primary leading-relaxed">{g.simpleDefinition}</div>
-                      <div className="text-[11px] text-ink-muted">
-                        Example: {g.everydayExample}
-                      </div>
-                    </div>
-                  ))}
+            {activeStage === 'explore' && lesson.order === 1 && study && (
+              <details className="studio-extra-section">
+                <summary>
+                  <span>Interactive Workflow Puzzle: {study.game.title}</span>
+                  <ChevronDown size={15} aria-hidden="true" />
+                </summary>
+                <div className="mt-3">
+                  <StudioGame game={study.game} module={moduleMeta.number} />
                 </div>
-              </Card>
+              </details>
+            )}
+            {activeStage === 'challenge' && lesson.order === 1 && <StudioDecision moduleId={moduleId} />}
 
-              <div className="grid gap-5 md:grid-cols-2">
-                <Card className="p-5 space-y-3">
-                  <div className="flex items-center gap-2 text-sm font-bold text-ink-primary">
-                    <AlertTriangle className="h-4 w-4 text-amber-500" />
-                    Common Mistakes &amp; Fixes
+            {/* Stage Blocks */}
+            <div className="space-y-6">
+              {activeStage === 'explore' && (
+                <LessonPrediction
+                  lessonId={lesson.id}
+                  selected={prediction?.lessonId === lesson.id ? prediction.choice : undefined}
+                  onSelect={(choice) => setPrediction({ lessonId: lesson.id, choice })}
+                />
+              )}
+              {stageBlocks.map((block) => (
+                <ContentBlockRenderer key={block.id} block={block} lesson={lesson} />
+              ))}
+            </div>
+
+            {/* Review resources */}
+            {activeStage === 'review' && (
+              <div className="space-y-6">
+                <StudioConceptMap lesson={lesson} />
+
+                <Card interaction="spotlight" reveal className="tone-mint p-6 space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h2 className="text-base font-extrabold text-ink-primary">
+                      Mission Summary &amp; Key Takeaways
+                    </h2>
+                    <Button size="sm" variant="secondary" onClick={() => downloadLessonStudyPdf(lesson)}>
+                      <Download className="h-3.5 w-3.5" />
+                      Quick PDF Export
+                    </Button>
                   </div>
-                  <div className="space-y-3">
-                    {lesson.commonMistakes.map((item) => (
+                  <p className="text-sm leading-relaxed text-ink-secondary">{lesson.summary}</p>
+                  <ul className="space-y-2">
+                    {lesson.keyTakeaways.map((kt) => (
+                      <li key={kt} className="flex items-start gap-2.5 text-sm text-ink-primary">
+                        <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-500" />
+                        <span>{kt}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </Card>
+
+                <Card interaction="spotlight" reveal className="tone-lavender p-6 space-y-4">
+                  <h2 className="text-base font-extrabold text-ink-primary">Lesson Glossary</h2>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    {lesson.glossary.map((g) => (
                       <div
-                        key={item.mistake}
-                        className="rounded-xl border border-line bg-surface-subtle p-3.5 text-xs space-y-1"
+                        key={g.term}
+                        className="rounded-xl border border-line bg-surface-subtle p-4 text-xs space-y-1.5"
                       >
-                        <div className="font-bold text-rose-600 dark:text-rose-300">
-                          Pitfall: {item.mistake}
+                        <div className="font-bold text-violet-600 dark:text-violet-300">{g.term}</div>
+                        <div className="text-ink-primary leading-relaxed">{g.simpleDefinition}</div>
+                        <div className="text-[11px] text-ink-muted">
+                          Example: {g.everydayExample}
                         </div>
-                        <div className="text-ink-primary leading-relaxed">Fix: {item.fix}</div>
                       </div>
                     ))}
                   </div>
                 </Card>
 
-                <Card className="p-5 space-y-3">
-                  <div className="flex items-center gap-2 text-sm font-bold text-ink-primary">
-                    <HelpCircle className="h-4 w-4 text-cyan-500" />
-                    Interview Preparation Q&amp;A
+                <div className="grid gap-5 md:grid-cols-2">
+                  <Card interaction="spotlight" reveal className="tone-peach p-5 space-y-3">
+                    <div className="flex items-center gap-2 text-sm font-bold text-ink-primary">
+                      <AlertTriangle className="h-4 w-4 text-amber-500" />
+                      Common Mistakes &amp; Fixes
+                    </div>
+                    <div className="space-y-3">
+                      {lesson.commonMistakes.map((item) => (
+                        <div
+                          key={item.mistake}
+                          className="rounded-xl border border-line bg-surface-subtle p-3.5 text-xs space-y-1"
+                        >
+                          <div className="font-bold text-rose-600 dark:text-rose-300">
+                            Pitfall: {item.mistake}
+                          </div>
+                          <div className="text-ink-primary leading-relaxed">Fix: {item.fix}</div>
+                        </div>
+                      ))}
+                    </div>
+                  </Card>
+
+                  <Card interaction="spotlight" reveal className="tone-cyan p-5 space-y-3">
+                    <div className="flex items-center gap-2 text-sm font-bold text-ink-primary">
+                      <HelpCircle className="h-4 w-4 text-cyan-500" />
+                      Interview Preparation Q&amp;A
+                    </div>
+                    <div className="space-y-3">
+                      {lesson.interviewQuestions.map((qa) => (
+                        <div
+                          key={qa.question}
+                          className="rounded-xl border border-line bg-surface-subtle p-3.5 text-xs space-y-1"
+                        >
+                          <div className="font-bold text-ink-primary">{qa.question}</div>
+                          <div className="text-ink-secondary leading-relaxed">{qa.answer}</div>
+                        </div>
+                      ))}
+                    </div>
+                  </Card>
+                </div>
+
+                <Card interaction="spotlight" reveal className="tone-blue p-5 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2 text-sm font-bold text-ink-primary">
+                      <Target className="h-4 w-4 text-violet-500" />
+                      Personal Reflection &amp; Next Revision Focus
+                    </div>
+                    {reflectionSaved && (
+                      <span className="text-xs font-semibold text-emerald-500">Saved</span>
+                    )}
                   </div>
-                  <div className="space-y-3">
-                    {lesson.interviewQuestions.map((qa) => (
-                      <div
-                        key={qa.question}
-                        className="rounded-xl border border-line bg-surface-subtle p-3.5 text-xs space-y-1"
-                      >
-                        <div className="font-bold text-ink-primary">{qa.question}</div>
-                        <div className="text-ink-secondary leading-relaxed">{qa.answer}</div>
-                      </div>
-                    ))}
-                  </div>
+                  {progress.weakSkillTags.length > 0 && (
+                    <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-ink-primary">
+                      <strong>Recommended Revision:</strong> Revisit{' '}
+                      {progress.weakSkillTags.join(', ')} based on your recent quiz check.
+                    </div>
+                  )}
+                  <textarea
+                    rows={3}
+                    value={reflectionText}
+                    onChange={(e) => setReflectionDraft({ key: draftKey, value: e.target.value })}
+                    placeholder="In 2–3 sentences, explain today's core concept in your own words..."
+                    className="w-full rounded-xl border border-line bg-surface-base p-3 text-xs text-ink-primary focus:border-violet-500 focus:outline-none"
+                  />
+                  <Button size="sm" variant="secondary" onClick={handleSaveReflection}>
+                    Save Reflection
+                  </Button>
                 </Card>
               </div>
+            )}
 
-              <Card className="p-5 space-y-3">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2 text-sm font-bold text-ink-primary">
-                    <Target className="h-4 w-4 text-violet-500" />
-                    Personal Reflection &amp; Next Revision Focus
-                  </div>
-                  {reflectionSaved && (
-                    <span className="text-xs font-semibold text-emerald-500">Saved</span>
-                  )}
-                </div>
-                {progress.weakSkillTags.length > 0 && (
-                  <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-ink-primary">
-                    <strong>Recommended Revision:</strong> Revisit{' '}
-                    {progress.weakSkillTags.join(', ')} based on your recent quiz check.
-                  </div>
-                )}
-                <textarea
-                  rows={3}
-                  value={reflectionText}
-                  onChange={(e) => setReflectionDraft({ key: draftKey, value: e.target.value })}
-                  placeholder="In 2–3 sentences, explain today's core concept in your own words..."
-                  className="w-full rounded-xl border border-line bg-surface-base p-3 text-xs text-ink-primary focus:border-violet-500 focus:outline-none"
-                />
-                <Button size="sm" variant="secondary" onClick={handleSaveReflection}>
-                  Save Reflection
-                </Button>
-              </Card>
-            </div>
-          )}
+          </div>
 
           {/* Sticky Continue Action Bar */}
-          <div className="sticky bottom-3 z-30 space-y-2">
+          <div className="space-y-2 sm:sticky sm:bottom-3 sm:z-30">
             {stageReward?.lessonId === lesson.id && stageReward.xp > 0 && (
               <div role="status" className="learning-reward rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-3 py-2 text-xs font-semibold text-emerald-700 dark:text-emerald-200 backdrop-blur-md">
                 Stage complete: +{stageReward.xp} XP earned
@@ -649,7 +687,7 @@ export function LessonWorkspacePage() {
               </div>
             )}
 
-            <Card className="flex flex-wrap items-center justify-between gap-3 border-line-strong bg-surface-elevated/95 p-4 shadow-lg backdrop-blur-md">
+            <Card className="studio-bottom-bar flex flex-wrap items-center justify-between gap-3 p-3.5 sm:p-4">
               <Button
                 variant="secondary"
                 size="sm"
@@ -662,28 +700,33 @@ export function LessonWorkspacePage() {
                 Previous Stage
               </Button>
 
-              <div className="text-xs font-semibold text-ink-muted">
-                Stage {activeStageIndex + 1} of 8 · {activeStageMeta.label}
+              <div className="rounded-full border border-line bg-surface-subtle px-3 py-1 text-xs font-bold text-ink-secondary">
+                Stage {activeStageIndex + 1} of {LEARNING_STAGES_META.length} · {activeStageMeta.label}
               </div>
 
-              <Button magnetic size="md" variant="emerald" disabled={savingStage} onClick={handleCompleteStageAndNext}>
+              <Button magnetic size="md" variant="ink" disabled={savingStage} onClick={handleCompleteStageAndNext} className="shadow-md">
                 <Sparkles className="h-4 w-4" />
-                {activeStageIndex < 7
+                {activeStageIndex < LEARNING_STAGES_META.length - 1
                   ? 'Continue · Complete Stage'
                   : nextLesson
                     ? 'Continue · Next Mission'
-                    : 'Complete Reflection'}
+                    : 'Complete Review'}
                 <ArrowRight className="h-4 w-4" />
               </Button>
             </Card>
           </div>
 
+          <nav aria-label="Adjacent missions" className="studio-adjacent">
+            {previousLesson && <Link to={`/learn/${moduleId}/${previousLesson.id}`}><ArrowLeft size={16} aria-hidden="true" /> {previousLesson.title}</Link>}
+            {nextLesson && <Link to={`/learn/${moduleId}/${nextLesson.id}`}>{nextLesson.title} <ArrowRight size={16} aria-hidden="true" /></Link>}
+          </nav>
+          {!nextLesson && <ModuleGame key={moduleId} module={moduleMeta.number} />}
           <ModuleAssessment moduleId={moduleId} lessonId={lesson.id} />
         </section>
 
         {/* Zone 3: Collapsible Resources Panel (AI Tutor, Notes, Quick Reference) */}
         {showResources && (
-          <aside className="lg:col-span-3 lg:sticky lg:top-20">
+          <aside id="studio-resources" className="studio-resources">
             <Card className="flex h-[640px] flex-col p-4 space-y-3">
               <div className="flex items-center justify-between border-b border-line pb-3">
                 <div className="flex items-center gap-2">
@@ -839,6 +882,7 @@ export function LessonWorkspacePage() {
           </aside>
         )}
       </div>
+      )}
     </div>
   );
 }

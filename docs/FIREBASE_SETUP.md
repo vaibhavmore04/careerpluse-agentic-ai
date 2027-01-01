@@ -57,3 +57,11 @@ npm run dev:purejs
 
 Use the example project ID and demo web configuration for emulation, not your production web app configuration. Set progress mode to `verified` only when also running the existing locally built Functions emulator (`npm --prefix functions ci`, `npm --prefix functions run build`, then `npm run emulators`). No AI API key is required.
 
+
+## Certificates and verification
+
+- Spark supports the public Firestore verification page and synced practice. It does not deploy the Functions callable. Practice and local/guest/Preview sessions never issue official certificates.
+- For local testing, build Functions and start the Auth, Firestore, and Functions emulators against a demo project. Use the same project ID in the frontend. The emulator marks issued records as test credentials.
+- Set the callable's `CERTIFICATE_VERIFICATION_BASE_URL` to the verification page prefix (for example `https://<approved-host>/verify`). The callable appends `/<certificate-id>`. The emulator defaults to `http://localhost:5173/verify`; for a physical phone, use a LAN-accessible frontend and emulator on a trusted test network and set `VITE_FIREBASE_EMULATOR_HOST` and the verification base to the development machine's LAN host. Do not expose emulators publicly.
+- Production issuance is off by default. After approval, deploy the rules, verified-progress backend, callable and deep-link-capable verification route. Enable `CERTIFICATE_ISSUANCE_ENABLED=true` on the approved backend and `VITE_CERTIFICATE_ISSUANCE_ENABLED=true` in the verified Firebase client. Browser labs are formative; a trusted issuer must independently review completion evidence and set `approved: true` and the approved `studentName` (matching the learner profile) in the server-only `users/{uid}/certificate_approvals/agentic-genai-master` document before production issuance.
+- Issuance freezes the name from the learner's authenticated profile. Public records contain the name and credential facts but no Firebase UID or email. The ID is shareable; public lookup does not expose a listing. An authorized administrator can revoke a credential by setting `status: revoked` on its `certificate_verifications/{id}` record. Existing PDFs continue to resolve to the revoked status.

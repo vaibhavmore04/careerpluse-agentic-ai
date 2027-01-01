@@ -10,13 +10,13 @@ import {
   initializeTestEnvironment,
   type RulesTestEnvironment,
 } from '@firebase/rules-unit-testing';
-import { doc, getDoc, runTransaction, setDoc, updateDoc, Timestamp } from 'firebase/firestore';
+import { collection, doc, getDoc, getDocs, runTransaction, setDoc, updateDoc, Timestamp } from 'firebase/firestore';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { AVAILABLE_LESSONS } from '@content/modules/available';
-import { getCourseProgress } from '@content/modules/courseProgress';
+import { activityXP, getCompletedStages, getCourseProgress } from '@content/modules/courseProgress';
 import { FINAL_ANSWER_KEYS, FINAL_QUIZZES } from '@content/modules/finalAssessments';
-import { gradeQuiz, recordQuiz, type ActivityProgress } from '@content/modules/progressActions';
-import { LEARNING_STAGES_META } from '@content/schemas/curriculum';
+import { gradeQuiz, markStage, recordQuiz, type ActivityProgress } from '@content/modules/progressActions';
+import { LessonActivityKeySchema } from '@content/schemas/curriculum';
 
 const PROJECT_ID = 'careerpluse-agentic-ai-dev';
 let testEnv: RulesTestEnvironment;
@@ -85,18 +85,52 @@ describe('Firestore Security Rules (Emulator Suite)', () => {
     await assertFails(updateDoc(doc(owner, path), { timeZone: 'not a timezone' }));
   });
 
-  it('allows only account-owned, unverified practice certificates and bounded activity days', async () => {
+  it('blocks certificate forgery and public enumeration while allowing individual verification', async () => {
     const owner = testEnv.authenticatedContext('studentA').firestore();
-    const ref = doc(owner, 'users/studentA/practice_progress/agentic-genai-master');
-    const certificate = {
-      uid: 'studentA', courseId: 'agentic-genai-master',
-      verifiedByFirebase: false, modulesCompleted: 30, xpEarned: 1000,
-    };
-    await assertSucceeds(setDoc(ref, { xpTotal: 1000, certificate, activityDays: [] }));
-    await assertFails(updateDoc(ref, { certificate: { ...certificate, uid: 'studentB' } }));
-    await assertFails(updateDoc(ref, { certificate: { ...certificate, verifiedByFirebase: true } }));
-    await assertFails(updateDoc(ref, { activityDays: Array.from({ length: 29 }, () => ({ count: 1 })) }));
-    await assertFails(setDoc(doc(owner, 'certificates/test-certificate'), certificate));
+    const guest = testEnv.unauthenticatedContext().firestore();
+    const practice = doc(owner, 'users/studentA/practice_progress/agentic-genai-master');
+    const id = 'CP-AIM-ABCDEF0123';
+    const collectionName = 'certificate_verifications';
+    const approval = doc(owner, 'users/studentA/certificate_approvals/agentic-genai-master');
+    await assertFails(setDoc(approval, { approved: true }));
+    await assertSucceeds(setDoc(practice, { xpTotal: 1000, activityDays: [] }));
+    await assertFails(updateDoc(practice, { certificate: { uid: 'studentA', xpEarned: 1000 } }));
+    await assertFails(updateDoc(practice, { activityDays: Array.from({ length: 29 }, () => ({ count: 1 })) }));
+    await assertFails(setDoc(doc(owner, collectionName, id), { status: 'valid' }));
+    await testEnv.withSecurityRulesDisabled(async ctx => {
+      await setDoc(doc(ctx.firestore(), collectionName, id), { status: 'valid', studentName: 'Ada Lovelace' });
+      await setDoc(doc(ctx.firestore(), 'certificates', id), { uid: 'studentA' });
+    });
+    await assertSucceeds(getDoc(doc(guest, collectionName, id)));
+    await assertFails(getDocs(collection(guest, collectionName)));
+    await assertFails(updateDoc(doc(owner, collectionName, id), { status: 'revoked' }));
+    await assertFails(getDoc(doc(guest, 'certificates', id)));
+  });
+
+  it('syncs grouped completion across clients without paying again for legacy evidence', async () => {
+    const path = 'users/studentA/practice_progress/agentic-genai-master';
+    const lessonId = 'les-01-01';
+    const first = testEnv.authenticatedContext('studentA').firestore();
+    const second = testEnv.authenticatedContext('studentA').firestore();
+    await setDoc(doc(first, path), {
+      stageProgressMap: { [lessonId]: ['watch'] },
+      earnedBadges: ['first-lesson-loop'],
+      xpTotal: activityXP(`${lessonId}:watch`),
+    });
+
+    const submit = (db: typeof first) => runTransaction(db, async tx => {
+      const ref = doc(db, path);
+      const evidence = (await tx.get(ref)).data() as ActivityProgress;
+      const { next, xpAwarded } = markStage(evidence, lessonId, 'mod-01', 'explore', false, false);
+      if (Object.keys(next).length) tx.set(ref, next, { merge: true });
+      return xpAwarded;
+    });
+    const awards = await Promise.all([submit(first), submit(second)]);
+    expect(awards.sort()).toEqual([0, activityXP(`${lessonId}:experiment`)]);
+    const synced = (await getDoc(doc(second, path))).data()!;
+    expect(getCompletedStages(synced, lessonId)).toEqual(['explore']);
+    expect(synced.earnedBadges).toEqual(['first-lesson-loop']);
+    expect(synced.xpTotal).toBe(activityXP(`${lessonId}:watch`) + activityXP(`${lessonId}:experiment`));
   });
 
   it('syncs the Module 30 final across clients and awards its XP once under concurrent submissions', async () => {
@@ -104,7 +138,7 @@ describe('Firestore Security Rules (Emulator Suite)', () => {
     const first = testEnv.authenticatedContext('studentA').firestore();
     const second = testEnv.authenticatedContext('studentA').firestore();
     const lessonIds = AVAILABLE_LESSONS.map(({ id }) => id);
-    const stageKeys = LEARNING_STAGES_META.map(({ key }) => key);
+    const stageKeys = LessonActivityKeySchema.options;
     const final = FINAL_QUIZZES['final-mod-30'];
     const key = FINAL_ANSWER_KEYS[final.id];
     const answers = Object.fromEntries(Object.entries(key.answers).map(([id, answer]) => [id, answer.correctIndex]));

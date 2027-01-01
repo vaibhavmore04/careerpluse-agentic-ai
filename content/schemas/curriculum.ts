@@ -2,34 +2,37 @@ import { z } from 'zod';
 
 export const ContentStatusSchema = z.enum(['draft', 'in_review', 'published', 'archived']);
 
-export const LearningStageKeySchema = z.enum([
-  'discover',
-  'watch',
-  'understand',
-  'experiment',
-  'build',
-  'evaluate',
-  'apply',
-  'reflect',
+// Stable activity IDs are also the evidence keys used by existing saved progress and XP awards.
+export const LessonActivityKeySchema = z.enum([
+  'discover', 'watch', 'understand', 'experiment', 'build', 'evaluate', 'apply', 'reflect',
 ]);
+export type LessonActivityKey = z.infer<typeof LessonActivityKeySchema>;
 
+export const LearningStageKeySchema = z.enum(['learn', 'explore', 'practice', 'challenge', 'review']);
 export type LearningStageKey = z.infer<typeof LearningStageKeySchema>;
+export const StageCompletionKeySchema = z.union([LearningStageKeySchema, LessonActivityKeySchema]);
+export type StageCompletionKey = z.infer<typeof StageCompletionKeySchema>;
 
-export const LEARNING_STAGES_META: Array<{
+export const LEARNING_STAGES_META = [
+  { key: 'learn', label: 'Learn', tagline: 'Understand the concept', activities: ['discover', 'understand'], xpWeight: 10 },
+  { key: 'explore', label: 'Explore', tagline: 'Predict and experiment', activities: ['watch', 'experiment'], xpWeight: 20 },
+  { key: 'practice', label: 'Practice', tagline: 'Build and apply', activities: ['build', 'apply'], xpWeight: 30 },
+  { key: 'challenge', label: 'Challenge', tagline: 'Test your understanding', activities: ['evaluate'], xpWeight: 20 },
+  { key: 'review', label: 'Review', tagline: 'Reflect and revise', activities: ['reflect'], xpWeight: 0 },
+] as const satisfies ReadonlyArray<{
   key: LearningStageKey;
-  order: number;
   label: string;
   tagline: string;
-}> = [
-  { key: 'discover', order: 1, label: 'Discover', tagline: 'Everyday problem & goals' },
-  { key: 'watch', order: 2, label: 'Demo', tagline: 'Interactive prediction challenge' },
-  { key: 'understand', order: 3, label: 'Understand', tagline: 'Structured study & diagrams' },
-  { key: 'experiment', order: 4, label: 'Experiment', tagline: 'Interactive parameter lab' },
-  { key: 'build', order: 5, label: 'Build', tagline: 'Guided Python practice' },
-  { key: 'evaluate', order: 6, label: 'Evaluate', tagline: 'Quiz & debugging check' },
-  { key: 'apply', order: 7, label: 'Apply', tagline: 'Interactive scenario task' },
-  { key: 'reflect', order: 8, label: 'Reflect', tagline: 'Summary, cards & PDF' },
-];
+  activities: readonly LessonActivityKey[];
+  xpWeight: number;
+}>;
+
+export const BOSS_XP_WEIGHT = 20;
+
+export function stageActivities(key: StageCompletionKey): readonly LessonActivityKey[] {
+  const stage = LEARNING_STAGES_META.find(item => item.key === key);
+  return stage ? stage.activities : [LessonActivityKeySchema.parse(key)];
+}
 
 export const TextBlockSchema = z.object({
   id: z.string(),
@@ -211,7 +214,7 @@ export const GlossaryTermSchema = z.object({
   everydayExample: z.string(),
 });
 
-export const LessonSchema = z.object({
+const LessonSourceSchema = z.object({
   id: z.string(),
   moduleId: z.string(),
   chapterId: z.string(),
@@ -250,7 +253,36 @@ export const LessonSchema = z.object({
   }),
 });
 
-export type Lesson = z.infer<typeof LessonSchema>;
+const stageBlocks = z.array(ContentBlockSchema).min(1);
+const LessonStagesSchema = z.object({
+  learn: stageBlocks,
+  explore: stageBlocks,
+  practice: stageBlocks,
+  challenge: stageBlocks,
+  review: stageBlocks,
+});
+
+export type LessonSource = z.infer<typeof LessonSourceSchema>;
+export type Lesson = Omit<LessonSource, 'stages'> & { stages: z.infer<typeof LessonStagesSchema> };
+
+function groupLessonActivities(lesson: LessonSource): Lesson {
+  return {
+    ...lesson,
+    stages: {
+      learn: stageActivities('learn').flatMap(key => lesson.stages[key]),
+      explore: stageActivities('explore').flatMap(key => lesson.stages[key]),
+      practice: stageActivities('practice').flatMap(key => lesson.stages[key]),
+      challenge: stageActivities('challenge').flatMap(key => lesson.stages[key]),
+      review: stageActivities('review').flatMap(key => lesson.stages[key]),
+    },
+  };
+}
+
+// Older Firestore lesson documents remain readable without a destructive reseed.
+export const LessonSchema = z.union([
+  LessonSourceSchema.extend({ stages: LessonStagesSchema }),
+  LessonSourceSchema.transform(groupLessonActivities),
+]);
 
 export const LabSchema = z.object({
   id: z.string(),

@@ -4,10 +4,20 @@ type ThemeMode = 'dark' | 'light';
 const ThemeContext = createContext<{ theme: ThemeMode; toggleTheme: () => void } | null>(null);
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
-  const [theme, setTheme] = useState<ThemeMode>(() => localStorage.getItem('cp_ai_theme') === 'light' ? 'light' : 'dark');
+  const [theme, setTheme] = useState<ThemeMode>(() => {
+    try {
+      return localStorage.getItem('cp_ai_theme') === 'dark' ? 'dark' : 'light';
+    } catch {
+      return 'light';
+    }
+  });
   useEffect(() => {
     document.documentElement.classList.toggle('dark', theme === 'dark');
-    localStorage.setItem('cp_ai_theme', theme);
+    try {
+      localStorage.setItem('cp_ai_theme', theme);
+    } catch {
+      // The theme still applies for this visit when storage is unavailable.
+    }
   }, [theme]);
   return <ThemeContext.Provider value={{ theme, toggleTheme: () => setTheme((current) => current === 'dark' ? 'light' : 'dark') }}>{children}</ThemeContext.Provider>;
 }

@@ -5,13 +5,11 @@ import {
   fetchLessonsForModule,
   fetchMediaCatalog,
   fetchQuizById,
-  fetchVideoPackageById,
   getCourseManifest,
   getLabById,
   getLessonsForModule,
   getMediaCatalog,
   getQuizById,
-  getVideoPackageById,
 } from '@/services/contentService';
 
 export function useCourseManifest() {
@@ -43,15 +41,6 @@ export function useQuizData(quizId: string) {
     queryKey: ['quiz', quizId],
     queryFn: () => fetchQuizById(quizId),
     initialData: { data: getQuizById(quizId), source: 'local_fallback' as const },
-  });
-}
-
-export function useVideoPackageData(packageId?: string) {
-  return useQuery({
-    queryKey: ['video-package', packageId],
-    queryFn: () => (packageId ? fetchVideoPackageById(packageId) : Promise.resolve(undefined)),
-    enabled: Boolean(packageId),
-    initialData: packageId ? getVideoPackageById(packageId) : undefined,
   });
 }
 

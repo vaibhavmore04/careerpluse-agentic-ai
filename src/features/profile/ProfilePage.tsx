@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom';
 import { COURSE_MODULE_COUNT, COURSE_XP, getCourseProgress, LEVELS } from '@content/modules/courseProgress';
 import { getAllModules, getLessonsForModule } from '@/services/contentService';
 import { useLearning } from '@/services/learningStore';
-import { Badge, Button, Card } from '@/components/ui/Primitives';
+import { Badge, Button, Card, LoadingPanel } from '@/components/ui/Primitives';
 import { AnimatedCount, ProgressBar } from './LearningProgressUI';
 import { CourseCompletion } from './CourseCompletion';
 import { CourseCertificateSection } from './CourseCertificateSection';
@@ -50,29 +50,29 @@ function ActivityTimeZoneSetting({ timeZone, save }: { timeZone: string; save: (
 }
 
 export function ProfilePage() {
-  const { user, progress, progressReady, backendMode, syncError, timeZone, setTimeZone } = useLearning();
+  const { user, progress, progressReady, backendMode, syncError, timeZone, setTimeZone, takeBadgeCelebration } = useLearning();
   const { xp, level, completedModuleIds, courseCompleted } = getCourseProgress(progress);
   const current = LEVELS[level - 1];
   const next = LEVELS[level];
   const modules = getAllModules().filter(({ id }) => completedModuleIds.includes(id));
 
   if (progressReady === false) {
-    return <p role="status" className="px-4 py-16 text-center text-ink-secondary">Loading learning progress…</p>;
+    return <LoadingPanel>Loading learning progress…</LoadingPanel>;
   }
 
   return (
-    <div className="mx-auto max-w-5xl space-y-6 px-4 py-10 sm:px-6">
+    <div className="mx-auto max-w-screen-2xl space-y-6 px-4 py-10 sm:px-6">
       {syncError && <p role="alert" className="text-sm text-rose-600 dark:text-rose-300">{syncError}</p>}
-      <Card interaction="spotlight" className="space-y-5 p-5 sm:p-7">
+      <Card interaction="spotlight" className="page-intro space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-4">
-            <span className="grid h-12 w-12 place-items-center rounded-2xl bg-violet-500/15 text-violet-600 dark:text-violet-300"><UserRound aria-hidden="true" /></span>
+            <span className="grid h-12 w-12 place-items-center rounded-2xl bg-blue-600/10 text-blue-600 dark:bg-blue-500/20 dark:text-blue-400"><UserRound aria-hidden="true" /></span>
             <div>
-              <h1 className="text-2xl font-extrabold">{user?.displayName ?? 'Guest learner'}</h1>
+              <h1 className="text-2xl font-extrabold tracking-tight">{user?.displayName ?? 'Guest learner'}</h1>
               <p className="text-sm text-ink-secondary">{backendMode === 'firebase_emulator' && user ? 'Account progress in Firebase' : 'Progress saved in this browser'}</p>
             </div>
           </div>
-          <Badge shine variant="violet">{current.name}</Badge>
+          <Badge shine variant="blue">{current.name}</Badge>
         </div>
         <div className="space-y-2">
           <div className="flex flex-wrap justify-between gap-x-4 text-sm">
@@ -90,7 +90,7 @@ export function ProfilePage() {
 
       {courseCompleted && <CourseCompletion />}
 
-      <CourseCertificateSection />
+      {!courseCompleted && <CourseCertificateSection />}
 
       <div className="grid gap-5 md:grid-cols-2">
         <Card interaction="spotlight" reveal className="space-y-4 p-5">
@@ -119,7 +119,8 @@ export function ProfilePage() {
       <StreakCalendar streakDays={progress.streakDays} activityHistory={progress.activityHistory}
         activityDays={progress.activityDays} activityBuckets={progress.activityBuckets} timeZone={timeZone} />
 
-      <AchievementShowcase progress={progress} completedModuleIds={completedModuleIds} title="Achievements" />
+      <AchievementShowcase progress={progress} completedModuleIds={completedModuleIds}
+        takeCelebration={takeBadgeCelebration} title="Achievements" />
 
       <Card interaction="spotlight" reveal className="space-y-3 p-5">
         <h2 className="flex items-center gap-2 font-bold"><History aria-hidden="true" className="h-4 w-4 text-violet-500" /> Recent activity</h2>

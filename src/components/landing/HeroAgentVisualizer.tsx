@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type CSSProperties } from 'react';
 import { Brain, Check, Cpu, Database, Layers, Rocket, RotateCcw, Wrench } from 'lucide-react';
 import { Button, Card, cn } from '@/components/ui/Primitives';
 import './agentAssemblyLab.css';
@@ -38,6 +38,11 @@ const TRACE = [
 ];
 const COMPONENT_TRANSFER = 'application/x-careerpluse-agent-component';
 
+function AssemblyPartIcon({ part }: { part: ComponentId }) {
+  const Icon = COMPONENTS[part].icon;
+  return <span className="assembly-part-icon" aria-hidden="true"><Icon className="h-4 w-4 shrink-0" /></span>;
+}
+
 export function HeroAgentVisualizer() {
   const [selected, setSelected] = useState<ComponentId>('llm');
   const [connected, setConnected] = useState<ComponentId[]>([]);
@@ -71,10 +76,10 @@ export function HeroAgentVisualizer() {
   }
 
   return (
-    <Card className="space-y-5 border-line-strong p-4 sm:p-6">
+    <Card className="assembly-console space-y-5 p-4 sm:p-6 lg:p-7">
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 id="agent-assembly-title" className="text-xl font-extrabold text-ink-primary sm:text-2xl">AI Agent Assembly Lab</h2>
+          <h2 id="agent-assembly-title" className="text-2xl font-extrabold tracking-tight text-ink-primary sm:text-3xl">AI Agent Assembly Lab</h2>
           <p className="mt-1 text-sm text-ink-secondary">Drag each component onto the core, or select it and choose Connect.</p>
         </div>
         <Button type="button" size="sm" variant="ghost" onClick={reset}>
@@ -82,10 +87,10 @@ export function HeroAgentVisualizer() {
         </Button>
       </header>
 
-      <div className="grid gap-4 sm:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-        <div className="assembly-board" data-launched={launched}>
+      <div className="grid gap-4 md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <div className="assembly-board" data-launched={launched} data-dragging={dragging}>
           {COMPONENT_IDS.map((id) => {
-            const { icon: Icon, name } = COMPONENTS[id];
+            const { name } = COMPONENTS[id];
             const installed = connected.includes(id);
             return (
               <div key={id} className={`assembly-slot assembly-slot--${id}`} data-connected={installed} data-active={activeId === id}>
@@ -105,9 +110,9 @@ export function HeroAgentVisualizer() {
                   }}
                   onDragEnd={() => setDragging(false)}
                 >
-                  <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <AssemblyPartIcon part={id} />
                   {name}
-                  {installed && <Check className="h-3.5 w-3.5 shrink-0 text-emerald-300" aria-hidden="true" />}
+                  {installed && <Check className="h-3.5 w-3.5 shrink-0 text-emerald-700 dark:text-emerald-300" aria-hidden="true" />}
                 </button>
               </div>
             );
@@ -141,17 +146,23 @@ export function HeroAgentVisualizer() {
           </button>
         </div>
 
-        <div className="flex flex-col gap-4 rounded-xl border border-line bg-surface-subtle/60 p-4">
-          <div>
+        <div className="assembly-glass flex flex-col gap-4 rounded-2xl border p-4">
+          <div className="assembly-meter" style={{ '--assembly-readiness': readiness / 100 } as CSSProperties}>
             <div className="mb-2 flex justify-between gap-2 text-sm font-bold">
               <label htmlFor="agent-readiness">Agent readiness</label>
               <span>{readiness}%</span>
             </div>
-            <progress id="agent-readiness" className="assembly-readiness" max={100} value={readiness} />
+            <div className="assembly-meter-track">
+              <progress id="agent-readiness" className="assembly-readiness" max={100} value={readiness} />
+              <span aria-hidden="true" />
+            </div>
             <p className="mt-1 text-xs text-ink-secondary" role="status">{connected.length} of 4 components connected</p>
           </div>
-          <div className="border-t border-line pt-3">
-            <h3 className="font-bold">{selectedComponent.name}</h3>
+          <div className="assembly-component-detail border-t border-line pt-3" data-part={selected}>
+            <h3 className="flex items-center gap-2 font-bold">
+              <AssemblyPartIcon part={selected} />
+              {selectedComponent.name}
+            </h3>
             <p className="mt-1 text-sm leading-relaxed text-ink-secondary">{selectedComponent.description}</p>
             <Button className="mt-3" type="button" size="sm" variant="secondary" disabled={running || connected.includes(selected)} onClick={() => connect(selected)}>
               {connected.includes(selected) ? `${selectedComponent.name} connected` : `Connect ${selectedComponent.name}`}
@@ -164,7 +175,7 @@ export function HeroAgentVisualizer() {
         </div>
       </div>
 
-      <section className="rounded-xl border border-line bg-surface-base p-4" aria-labelledby="agent-simulation-title">
+      <section className="assembly-glass assembly-execution rounded-2xl border p-4" data-running={running} aria-labelledby="agent-simulation-title">
         <h3 id="agent-simulation-title" className="text-sm font-bold">Simulated execution</h3>
         <p className="mt-1 text-sm text-ink-secondary">Demo request: “How many wellness days do I have left?”</p>
         {step > 0 && (

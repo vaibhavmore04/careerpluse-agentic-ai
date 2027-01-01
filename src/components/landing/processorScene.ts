@@ -15,7 +15,8 @@ export function mountProcessorScene(view: HTMLElement, host: HTMLElement, unavai
   const camera = new PerspectiveCamera(35, 1, 0.1, 40);
   camera.position.set(0, 2.3, 8.6);
   camera.lookAt(0, 0.05, 0);
-  scene.add(new AmbientLight(0xb1c4ff, 1.45));
+  const ambient = new AmbientLight(0xb1c4ff, 1.45);
+  scene.add(ambient);
 
   const key = new DirectionalLight(0xe8eaff, 3.8);
   key.position.set(-3, 5, 4);
@@ -69,39 +70,43 @@ export function mountProcessorScene(view: HTMLElement, host: HTMLElement, unavai
   const faceCanvas = document.createElement('canvas');
   faceCanvas.width = faceCanvas.height = 512;
   const ink = faceCanvas.getContext('2d')!;
-  const fill = ink.createLinearGradient(0, 0, 512, 512);
-  fill.addColorStop(0, '#303d80');
-  fill.addColorStop(.45, '#131b42');
-  fill.addColorStop(1, '#231047');
-  ink.fillStyle = fill;
-  ink.fillRect(0, 0, 512, 512);
-  for (let i = 0; i < 17; i++) {
-    const y = 28 + i * 28;
-    const x = 53 + (i * 23 % 76);
-    for (const side of [1, -1]) {
-      ink.save();
-      if (side === -1) { ink.translate(512, 0); ink.scale(-1, 1); }
-      ink.strokeStyle = i % 3 === 0 ? '#6bbbea' : '#535496';
-      ink.lineWidth = 2;
-      ink.beginPath();
-      ink.moveTo(6, y);
-      ink.lineTo(x - 20, y);
-      ink.lineTo(x, y + (i % 2 ? 13 : -13));
-      ink.stroke();
-      ink.fillStyle = i % 3 === 0 ? '#38bdf8' : '#a78bfa';
-      ink.fillRect(x - 2, y + (i % 2 ? 11 : -15), 4, 4);
-      ink.restore();
+  function paintFace(dark: boolean) {
+    const fill = ink.createLinearGradient(0, 0, 512, 512);
+    ink.shadowBlur = 0;
+    fill.addColorStop(0, dark ? '#414144' : '#303d80');
+    fill.addColorStop(.45, dark ? '#19191c' : '#131b42');
+    fill.addColorStop(1, dark ? '#302319' : '#231047');
+    ink.fillStyle = fill;
+    ink.fillRect(0, 0, 512, 512);
+    for (let i = 0; i < 17; i++) {
+      const y = 28 + i * 28;
+      const x = 53 + (i * 23 % 76);
+      for (const side of [1, -1]) {
+        ink.save();
+        if (side === -1) { ink.translate(512, 0); ink.scale(-1, 1); }
+        ink.strokeStyle = i % 3 === 0 ? (dark ? '#e8b86d' : '#6bbbea') : (dark ? '#886035' : '#535496');
+        ink.lineWidth = 2;
+        ink.beginPath();
+        ink.moveTo(6, y);
+        ink.lineTo(x - 20, y);
+        ink.lineTo(x, y + (i % 2 ? 13 : -13));
+        ink.stroke();
+        ink.fillStyle = i % 3 === 0 ? (dark ? '#f5a65b' : '#38bdf8') : (dark ? '#e8b86d' : '#a78bfa');
+        ink.fillRect(x - 2, y + (i % 2 ? 11 : -15), 4, 4);
+        ink.restore();
+      }
     }
+    ink.strokeStyle = dark ? '#ce9650' : '#8c82dc';
+    ink.strokeRect(15, 15, 482, 482);
+    ink.textAlign = 'center';
+    ink.textBaseline = 'middle';
+    ink.font = '800 208px system-ui';
+    ink.shadowColor = dark ? '#f5a65b' : '#8a75ff';
+    ink.shadowBlur = 42;
+    ink.fillStyle = dark ? '#fff1c7' : '#eeefff';
+    ink.fillText('AI', 256, 257);
   }
-  ink.strokeStyle = '#8c82dc';
-  ink.strokeRect(15, 15, 482, 482);
-  ink.textAlign = 'center';
-  ink.textBaseline = 'middle';
-  ink.font = '800 208px system-ui';
-  ink.shadowColor = '#8a75ff';
-  ink.shadowBlur = 42;
-  ink.fillStyle = '#eeefff';
-  ink.fillText('AI', 256, 257);
+
   const faceTexture = new CanvasTexture(faceCanvas);
   faceTexture.colorSpace = SRGBColorSpace;
   const face = new Mesh(new PlaneGeometry(1.65, 1.65), new MeshBasicMaterial({ map: faceTexture }));
@@ -138,18 +143,49 @@ export function mountProcessorScene(view: HTMLElement, host: HTMLElement, unavai
 
   const waves = new Group();
   world.add(waves);
+  const waveMaterials: LineBasicMaterial[] = [];
   for (let row = 0; row < 7; row++) {
     const points = Array.from({ length: 58 }, (_, i) => {
       const x = -3.4 + i * .12;
       return new Vector3(x, -1.65 + .09 * Math.sin(x * 2.7 + row * .58), -.3 - row * .25);
     });
-    waves.add(new Line(new BufferGeometry().setFromPoints(points), new LineBasicMaterial({
+    const material = new LineBasicMaterial({
       color: row % 2 ? 0x7c3aed : 0x38bdf8, transparent: true, opacity: .29 - row * .026,
-    })));
+    });
+    waveMaterials.push(material);
+    waves.add(new Line(new BufferGeometry().setFromPoints(points), material));
   }
 
   const spark = new InstancedMesh(new BoxGeometry(.027, .027, .027), cyan, 54);
   world.add(spark);
+
+  let appliedTheme: boolean | undefined;
+  function applyTheme() {
+    const dark = document.documentElement.classList.contains('dark');
+    if (appliedTheme === dark) return;
+    appliedTheme = dark;
+    ambient.color.setHex(dark ? 0xeeeeee : 0xb1c4ff);
+    key.color.setHex(dark ? 0xffeed7 : 0xe8eaff);
+    rim.color.setHex(dark ? 0xf5a65b : 0x7c3aed);
+    underlight.color.setHex(dark ? 0xffa84d : 0x38bdf8);
+    alloy.color.setHex(dark ? 0x4d4d54 : 0x6779b4);
+    alloy.roughness = dark ? .19 : .24;
+    edge.color.setHex(dark ? 0xaf733a : 0x33246c);
+    edge.emissive.setHex(dark ? 0x9a4910 : 0x5127c4);
+    pin.color.setHex(dark ? 0x9c9ca3 : 0xadbcf7);
+    pin.emissive.setHex(dark ? 0x39271a : 0x403889);
+    cyan.color.setHex(dark ? 0xffb359 : 0x38bdf8);
+    violet.color.setHex(dark ? 0xffdd96 : 0xa78bfa);
+    halo.color.setHex(dark ? 0xc97422 : 0x7c3aed);
+    waveMaterials.forEach((material, row) => {
+      material.color.setHex(row % 2 ? (dark ? 0xb57539 : 0x7c3aed) : (dark ? 0xf5a65b : 0x38bdf8));
+    });
+    paintFace(dark);
+    faceTexture.needsUpdate = true;
+  }
+  applyTheme();
+  const themeObserver = new MutationObserver(applyTheme);
+  themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
 
   let pointerX = 0;
   let pointerY = 0;
@@ -161,13 +197,15 @@ export function mountProcessorScene(view: HTMLElement, host: HTMLElement, unavai
   const render = (time: number) => {
     frame = 0;
     if (!isVisible || document.hidden || stopped) { then = 0; return; }
-    elapsed += then ? Math.min((time - then) / 1000, .05) : 0;
+    const delta = then ? Math.min((time - then) / 1000, .05) : 0;
+    elapsed += delta;
     then = time;
     const t = elapsed;
     processor.position.y = .51 + Math.sin(t * 1.55) * .17;
     processor.rotation.set(-.15 + Math.sin(t * .91) * .08, -.37 + Math.sin(t * .78) * .18, -.16 + Math.sin(t * .63) * .07);
-    world.rotation.y += (pointerX * .21 - world.rotation.y) * .055;
-    world.rotation.x += (pointerY * .15 - world.rotation.x) * .055;
+    const pointerEase = 1 - Math.exp(-3.4 * delta);
+    world.rotation.y += (pointerX * .21 - world.rotation.y) * pointerEase;
+    world.rotation.x += (pointerY * .15 - world.rotation.x) * pointerEase;
     rings.forEach((ring, i) => { ring.rotation.z = t * (.41 + i * .12) * (i % 2 ? -1 : 1); });
     waves.children.forEach((wave, i) => {
       wave.position.x = .22 * Math.sin(t * 1.2 + i * .32);
@@ -220,6 +258,7 @@ export function mountProcessorScene(view: HTMLElement, host: HTMLElement, unavai
   return () => {
     stopped = true;
     cancelAnimationFrame(frame);
+    themeObserver.disconnect();
     resize.disconnect();
     observer.disconnect();
     host.removeEventListener('pointermove', trackPointer);

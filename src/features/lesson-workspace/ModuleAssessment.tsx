@@ -25,7 +25,7 @@ export function ModuleAssessment({ moduleId, lessonId }: { moduleId: string; les
   const next = getLessonsForModule(`mod-${nextNumber}`)[0];
 
   return (
-    <section aria-label="Module final assessment" className="space-y-3">
+    <section id="module-boss" aria-label="Module final assessment" className="space-y-3">
       <Card
         interaction="spotlight"
         reveal
@@ -107,7 +107,7 @@ export function ModuleAssessment({ moduleId, lessonId }: { moduleId: string; les
         {!ready && (
           <>
             <p className="text-sm text-ink-secondary">
-              Break the Boss Shield by completing all 8 stages in every mission—including the Apply task, Coding Challenge, and Knowledge Check. Score 70%+ to defeat the Boss and unlock the next module.
+              Break the Boss Shield by completing all five stages in every mission, including the scenario task, Python lab, and knowledge check. Score 70%+ to defeat the Boss and unlock the next module.
             </p>
             <ul className="flex flex-wrap gap-x-4 gap-y-2 text-xs">
               {remaining.map((lesson) => (
@@ -121,13 +121,22 @@ export function ModuleAssessment({ moduleId, lessonId }: { moduleId: string; les
           </>
         )}
 
-        {passed && !courseCompleted && (
-          <Link
-            to={next ? `/learn/${next.moduleId}/${next.id}` : '/roadmap'}
-            className="inline-flex items-center gap-2 text-sm font-bold text-violet-600 underline-offset-4 hover:underline dark:text-violet-300"
-          >
-            {next ? `${previewEnabled ? 'Preview' : 'Deploy to'} Module ${nextNumber}` : 'Return to AI Mission Map'} <ArrowRight className="h-4 w-4" />
-          </Link>
+        {passed && (
+          <div className="studio-victory space-y-3" role="status">
+            <h3 className="flex items-center gap-2 text-lg font-extrabold"><Trophy size={20} aria-hidden="true" /> Module cleared</h3>
+            <p>{previewEnabled ? 'Preview complete. No XP or progress saved.' : `Boss reward earned: +${activityXP(final.id)} XP`}</p>
+            <div className="flex flex-wrap gap-1.5" aria-label="Skills practiced in the module">
+              {[...new Set(lessons.flatMap(lesson => lesson.skillTags))].map(skill => (
+                <Badge key={skill} variant="emerald">{skill.replaceAll('-', ' ')}</Badge>
+              ))}
+            </div>
+            {!courseCompleted && <Link
+              to={next ? `/learn/${next.moduleId}/${next.id}` : '/roadmap'}
+              className="inline-flex items-center gap-2 text-sm font-bold underline underline-offset-4"
+            >
+              {next ? previewEnabled ? 'Preview Next Module' : 'Start Next Module' : 'Return to AI Mission Map'} <ArrowRight size={16} />
+            </Link>}
+          </div>
         )}
       </Card>
       {lastModule && !previewEnabled && (

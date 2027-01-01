@@ -127,3 +127,170 @@
   to { transform: perspective(380px) translateY(-7px) rotateY(var(--label-angle, -12deg)) rotateZ(var(--label-tilt, -4deg)); }
 }
 @keyframes processor-pulse { to { stroke-dashoffset: -100; } }
+
+.dark .processor-label {
+  border-color: rgb(var(--warm-300) / .68);
+  background: linear-gradient(140deg, #373330, #202020 74%);
+  color: rgb(var(--dark-ink));
+  box-shadow: inset 0 1px rgb(var(--warm-300) / .24), 0 .4rem .9rem #0007, 0 0 .8rem rgb(var(--warm-400) / .19);
+}
+.dark .processor-label svg {
+  color: rgb(var(--warm-300));
+  filter: drop-shadow(0 0 .25rem rgb(var(--warm-400) / .45));
+}
+.dark .processor-trace-pulse {
+  stroke: rgb(var(--warm-200));
+  filter: drop-shadow(0 0 4px rgb(var(--warm-400)));
+}
+.dark .processor-static-base {
+  border-color: rgb(var(--warm-300));
+  background: repeating-radial-gradient(ellipse, #ec9c481f 0 8%, #ba763752 10%, transparent 13%), #303032;
+  box-shadow: 0 .45rem 0 #242426, 0 .95rem 1.8rem #120c08, 0 0 1.3rem #b46a2b88;
+}
+.dark .processor-static-die {
+  color: #fff1c7;
+  outline-color: rgb(var(--warm-300));
+  border-color: #818186;
+  background: linear-gradient(135deg, #414144, #19191c 64%, #302319);
+  text-shadow: 0 0 .55em rgb(var(--warm-400));
+  box-shadow: .35rem .55rem 0 #414144, .6rem .8rem 0 #1a1a1c, 0 0 1.5rem #ae67266e;
+}
+.dark .processor-static-die::before,
+.dark .processor-static-die::after {
+  background: repeating-linear-gradient(90deg, transparent 0 5%, #929297 5% 11%, transparent 11% 13%);
+}
+
+/* Two lightweight planes share the hero's existing pointer coordinates. */
+.processor-hero {
+  --scene-light: 113 94 223;
+  --scene-edge: 106 148 220;
+  --scene-glass: 247 249 255;
+  --scene-ink: 45 46 106;
+}
+.dark .processor-hero {
+  --scene-light: var(--warm-400);
+  --scene-edge: var(--warm-300);
+  --scene-glass: 43 37 31;
+  --scene-ink: 255 226 177;
+}
+.processor-atmosphere {
+  background:
+    radial-gradient(ellipse at 56% 54%, rgb(var(--scene-light) / .24), transparent 61%),
+    radial-gradient(ellipse at 35% 67%, rgb(var(--scene-edge) / .18), transparent 55%);
+}
+.processor-depth {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.processor-depth--back { z-index: -1; }
+.processor-depth--front { z-index: 1; }
+.processor-neural { width: 100%; height: 100%; }
+.processor-neural path { fill: none; stroke: rgb(var(--scene-edge) / .38); }
+.processor-neural circle { fill: rgb(var(--scene-light) / .63); }
+.processor-energy {
+  position: absolute;
+  inset: 63% 13% 10%;
+}
+.processor-energy::before,
+.processor-energy span {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: 1px solid rgb(var(--scene-edge) / .58);
+  border-radius: 50%;
+  box-shadow: inset 0 0 12px rgb(var(--scene-light) / .14), 0 0 14px rgb(var(--scene-light) / .18);
+}
+.processor-energy span { inset: -12% -7%; opacity: .46; }
+
+.processor-cube {
+  position: absolute;
+  width: clamp(1rem, 6cqw, 2.45rem);
+  aspect-ratio: 1;
+  perspective: 11rem;
+}
+.processor-cube--upper { top: 7%; right: 24%; }
+.processor-cube--lower { top: 50%; left: 20%; width: clamp(.8rem, 4.5cqw, 1.8rem); }
+.processor-cube i {
+  position: absolute;
+  inset: 0;
+  border: 1px solid rgb(var(--scene-edge) / .62);
+  background: linear-gradient(145deg, rgb(var(--scene-glass) / .76), rgb(var(--scene-light) / .24));
+  box-shadow: inset 0 0 .45rem rgb(var(--scene-edge) / .28);
+}
+.processor-cube i:first-child { transform: skewY(19deg); }
+.processor-cube i:nth-child(2) {
+  left: 100%;
+  width: 54%;
+  transform: skewY(-42deg);
+  transform-origin: left bottom;
+  background: rgb(var(--scene-light) / .24);
+}
+.processor-cube i:last-child {
+  top: auto;
+  bottom: 100%;
+  height: 45%;
+  transform: skewX(-50deg) skewY(19deg);
+  transform-origin: left bottom;
+}
+
+.processor-code,
+.processor-highlights li {
+  border: 1px solid rgb(var(--scene-edge) / .48);
+  background: linear-gradient(145deg, rgb(var(--scene-glass) / .94), rgb(var(--scene-glass) / .72));
+  color: rgb(var(--scene-ink));
+  box-shadow: inset 0 1px rgb(var(--scene-edge) / .16), 0 .4rem 1rem rgb(var(--scene-light) / .16);
+}
+.processor-code {
+  position: absolute;
+  padding: .42rem .56rem;
+  border-radius: .48rem;
+  font-size: clamp(.54rem, 1.9cqw, .72rem);
+  line-height: 1.5;
+}
+.processor-code span { opacity: .82; }
+.processor-code--init { top: 5%; left: 12%; transform: perspective(300px) rotateY(16deg) rotateZ(-6deg); }
+.processor-code--run { bottom: 31%; right: 2%; transform: perspective(300px) rotateY(-18deg) rotateZ(5deg); }
+.processor-highlights {
+  position: absolute;
+  z-index: 2;
+  inset: auto 0 0;
+  display: flex;
+  justify-content: center;
+  gap: clamp(.3rem, 1.7cqw, .65rem);
+  font-size: clamp(.67rem, 2.5cqw, .84rem);
+}
+.processor-highlights li {
+  padding: .32rem clamp(.42rem, 1.8cqw, .74rem);
+  border-radius: 999px;
+  white-space: nowrap;
+}
+.processor-highlights strong { font-weight: 800; }
+
+@media (max-width: 479px) {
+  .processor-code--run { display: none; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .processor-cube { animation: processor-drift 7s ease-in-out infinite alternate; }
+  .processor-cube--lower { animation-delay: -4s; }
+  .processor-energy span { animation: processor-wave 6s ease-in-out infinite; }
+  .landing-hero:not([data-landing-visible]) :is(.processor-cube, .processor-energy span) {
+    animation-play-state: paused;
+  }
+}
+@media (any-hover: hover) and (any-pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .processor-depth { transition: transform 220ms ease-out; }
+  .landing-hero[data-pointer-active] .processor-depth--front {
+    transform: translate(calc(var(--magnet-x, 0px) * 2), calc(var(--magnet-y, 0px) * 2));
+  }
+  .landing-hero[data-pointer-active] .processor-depth--back {
+    transform: translate(calc(var(--magnet-x, 0px) * -1.3), calc(var(--magnet-y, 0px) * -1.3));
+  }
+}
+@keyframes processor-drift {
+  to { transform: translateY(-8px) rotate(9deg); }
+}
+@keyframes processor-wave {
+  0%, 100% { opacity: .16; transform: scale(.94); }
+  50% { opacity: .63; transform: scale(1.06); }
+}

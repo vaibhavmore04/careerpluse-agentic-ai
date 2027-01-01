@@ -1,17 +1,16 @@
 import { BentoPanel } from '@/components/ui/PremiumMotion';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import mermaid from 'mermaid';
 import {
-  AlertCircle,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
   Download,
   ExternalLink,
-  Film,
-  PlayCircle,
+  Pause,
+  Play,
   Printer,
   Send,
   Sparkles,
@@ -20,18 +19,11 @@ import {
 import type { ContentBlock, Lesson } from '@content/schemas/curriculum';
 import { useTheme } from '@/adapters/themeAdapter';
 import { useLearning } from '@/services/learningStore';
-import { useVideoPackageData } from '@/hooks/useCurriculumData';
 import { downloadLessonStudyPdf } from '@/lib/pdfGenerator';
 import { Badge, Button, Card, cn } from '@/components/ui/Primitives';
 import { InteractiveSimulation } from '@/features/workbenches/InteractiveSimulation';
 import { PyodideLabRunner } from '@/features/coding-lab/PyodideLabRunner';
 import { QuizRunner } from '@/features/assessments/QuizRunner';
-
-mermaid.initialize({
-  startOnLoad: false,
-  securityLevel: 'strict',
-  theme: 'dark',
-});
 
 function MermaidDiagram({ code, title, caption }: { code: string; title: string; caption: string }) {
   const id = useId().replace(/:/g, '');
@@ -47,12 +39,12 @@ function MermaidDiagram({ code, title, caption }: { code: string; title: string;
       themeVariables:
         theme === 'dark'
           ? {
-              primaryColor: '#312e81',
-              primaryTextColor: '#f8fafc',
-              primaryBorderColor: '#8b5cf6',
-              lineColor: '#38bdf8',
-              secondaryColor: '#0f172a',
-              tertiaryColor: '#1e293b',
+              primaryColor: '#30271d',
+              primaryTextColor: '#f5f2eb',
+              primaryBorderColor: '#e8b86d',
+              lineColor: '#f5a65b',
+              secondaryColor: '#202020',
+              tertiaryColor: '#38332c',
             }
           : {
               primaryColor: '#ede9fe',
@@ -217,21 +209,56 @@ function InteractiveFlowDiagram({
 }) {
   const nodes = block.nodes ?? [];
   const [selectedId, setSelectedId] = useState<string>(nodes[0]?.id ?? '');
+  const [playing, setPlaying] = useState(false);
   const selected = nodes.find((n) => n.id === selectedId);
 
+  useEffect(() => {
+    if (!playing || nodes.length === 0) return;
+    const timer = window.setTimeout(() => {
+      const idx = nodes.findIndex((n) => n.id === selectedId);
+      const nextIdx = idx + 1;
+      if (nextIdx >= nodes.length) {
+        setPlaying(false);
+      } else {
+        setSelectedId(nodes[nextIdx].id);
+      }
+    }, 1100);
+    return () => window.clearTimeout(timer);
+  }, [playing, selectedId, nodes]);
+
   return (
-    <Card className="p-5 space-y-4">
-      <div className="flex items-center justify-between gap-2">
+    <Card className="studio-flow p-4 sm:p-5 space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-sm font-bold text-ink-primary">{block.title}</h3>
-        <Badge variant="violet">Interactive Node Inspector</Badge>
+        <div className="flex items-center gap-2">
+          {nodes.length > 1 && (
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() => {
+                if (!playing && selectedId === nodes[nodes.length - 1]?.id) {
+                  setSelectedId(nodes[0].id);
+                }
+                setPlaying((p) => !p);
+              }}
+            >
+              {playing ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
+              {playing ? 'Pause' : 'Animate Flow'}
+            </Button>
+          )}
+          <Badge variant="violet">Interactive Node Inspector</Badge>
+        </div>
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="studio-flow-nodes grid gap-3 sm:grid-cols-2" data-playing={playing}>
         {nodes.map((node, idx) => (
           <button
             key={node.id}
             type="button"
-            onClick={() => setSelectedId(node.id)}
+            onClick={() => {
+              setPlaying(false);
+              setSelectedId(node.id);
+            }}
             aria-pressed={selectedId === node.id}
             className={cn(
               'rounded-xl border p-3.5 text-left transition-all',
@@ -259,197 +286,6 @@ function InteractiveFlowDiagram({
         </div>
       )}
       <p className="text-xs text-ink-muted">{block.caption}</p>
-    </Card>
-  );
-}
-
-function VideoLearningBlock({
-  block,
-}: {
-  block: Extract<ContentBlock, { type: 'video' }>;
-}) {
-  const [playbackUnavailable, setPlaybackUnavailable] = useState(false);
-  const [showScriptDrawer, setShowScriptDrawer] = useState(false);
-  const [playbackRate, setPlaybackRate] = useState(1);
-  const videoRef = useRef<HTMLVideoElement | null>(null);
-
-  const { data: prodPackage } = useVideoPackageData(block.productionPackageId);
-
-  const { previewEnabled } = useLearning();
-  const resumeKey = `cp_video_pos_${block.id}`;
-
-  const handleStorageLoaded = () => {
-    if (!videoRef.current) return;
-    const saved = previewEnabled ? 0 : Number(localStorage.getItem(resumeKey) ?? '0');
-    if (saved > 2 && saved < videoRef.current.duration) {
-      videoRef.current.currentTime = saved;
-    }
-    videoRef.current.playbackRate = playbackRate;
-  };
-
-  return (
-    <Card className="p-5 space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <PlayCircle className="h-5 w-5 text-violet-500" />
-          <h3 className="text-base font-bold text-ink-primary">{block.title}</h3>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Badge
-            variant={
-              block.provenance === 'curated_external'
-                ? 'emerald'
-                : block.provenance === 'original_completed'
-                  ? 'cyan'
-                  : 'amber'
-            }
-          >
-            {block.provenance === 'original_completed'
-                ? 'Original CareerPluse Video'
-                : 'Original Video Planned (Script Ready)'}
-          </Badge>
-          <span className="text-xs font-mono text-ink-muted">{block.durationLabel}</span>
-        </div>
-      </div>
-
-      {block.provider === 'storage' && block.storageUrl ? (
-        <div className="space-y-2">
-          <video
-            ref={videoRef}
-            controls
-            onLoadedMetadata={handleStorageLoaded}
-            onTimeUpdate={() => {
-              if (videoRef.current) {
-                if (!previewEnabled) localStorage.setItem(resumeKey, String(Math.floor(videoRef.current.currentTime)));
-              }
-            }}
-            className="aspect-video w-full rounded-xl border border-line bg-black"
-          >
-            <source src={block.storageUrl} type="video/mp4" />
-            {block.captionsUrl && (
-              <track kind="captions" src={block.captionsUrl} srcLang="en" label="English" default />
-            )}
-          </video>
-          <div className="flex items-center gap-2 text-xs">
-            <span className="text-ink-muted">Speed:</span>
-            {[0.75, 1, 1.25, 1.5, 2].map((r) => (
-              <button
-                key={r}
-                type="button"
-                onClick={() => {
-                  setPlaybackRate(r);
-                  if (videoRef.current) videoRef.current.playbackRate = r;
-                }}
-                className={cn(
-                  'rounded px-2 py-0.5 font-mono text-xs border',
-                  playbackRate === r
-                    ? 'border-violet-500 bg-violet-500/15 text-ink-primary'
-                    : 'border-line text-ink-muted'
-                )}
-              >
-                {r}x
-              </button>
-            ))}
-          </div>
-        </div>
-      ) : (
-        <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-xs space-y-2">
-          <div className="flex items-center gap-2 font-bold text-amber-800 dark:text-amber-300">
-            <AlertCircle className="h-4 w-4" />
-            <span>
-              {playbackUnavailable
-                ? 'Fallback Mode Active — Written Summary & External Link Available'
-                : 'Original CareerPluse Video Pending Studio Rendering'}
-            </span>
-          </div>
-          <p className="text-ink-primary leading-relaxed">
-            You do not need to wait: read the complete structured study material in Stage 3
-            (Understand), inspect the original narration script below, or open the verified external
-            resource directly.
-          </p>
-          {playbackUnavailable && (
-            <Button size="sm" variant="secondary" onClick={() => setPlaybackUnavailable(false)}>
-              Retry Embedded Player
-            </Button>
-          )}
-        </div>
-      )}
-
-      <p className="text-xs leading-relaxed text-ink-secondary">{block.summary}</p>
-
-      {block.keyTopics.length > 0 && (
-        <div className="rounded-xl border border-line bg-surface-subtle p-4 space-y-2">
-          <div className="text-xs font-bold uppercase tracking-wider text-ink-muted">
-            What This Video Covers
-          </div>
-          <div className="grid gap-2 sm:grid-cols-2">
-            {block.keyTopics.map((topic) => (
-              <div key={topic.label} className="rounded-lg border border-line bg-surface-card p-2.5 text-xs">
-                <div className="font-bold text-ink-primary">{topic.label}</div>
-                <div className="mt-0.5 text-ink-secondary">{topic.description}</div>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        {block.sourceUrl && (
-          <a
-            href={block.sourceUrl}
-            target="_blank"
-            rel="noreferrer"
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-600 dark:text-blue-400 hover:underline"
-          >
-            Open Directly on {block.sourceOrg} <ExternalLink className="h-3.5 w-3.5" />
-          </a>
-        )}
-
-        {prodPackage && (
-          <Button
-            size="sm"
-            variant="secondary"
-            onClick={() => setShowScriptDrawer((s) => !s)}
-          >
-            <Film className="h-3.5 w-3.5" />
-            {showScriptDrawer
-              ? 'Hide Original Video Script & Storyboard'
-              : 'View Original Video Script & Storyboard'}
-          </Button>
-        )}
-      </div>
-
-      {showScriptDrawer && prodPackage && (
-        <div className="rounded-xl border border-violet-500/30 bg-surface-base p-4 space-y-3 text-xs">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="font-bold text-ink-primary">
-              Original Production Package: {prodPackage.videoTitle}
-            </span>
-            <Badge variant="amber">Script & Storyboard Ready (No Video Rendered Yet)</Badge>
-          </div>
-          <p className="text-ink-secondary">
-            <strong>Suggested Duration:</strong> {prodPackage.suggestedDuration}
-          </p>
-          <div className="rounded-lg border border-line bg-surface-card p-3 space-y-1">
-            <div className="font-bold text-ink-primary">Complete Narration Script:</div>
-            <p className="whitespace-pre-line leading-relaxed text-ink-secondary">
-              {prodPackage.narrationScript}
-            </p>
-          </div>
-          <div className="space-y-1.5">
-            <div className="font-bold text-ink-primary">Storyboard Scenes:</div>
-            {prodPackage.storyboardScenes.map((scene) => (
-              <div key={scene.sceneNumber} className="rounded-lg border border-line bg-surface-card p-2.5">
-                <div className="font-mono font-bold text-violet-600 dark:text-violet-300">
-                  Scene {scene.sceneNumber} ({scene.timeRange}) — On-Screen: {scene.onScreenText}
-                </div>
-                <div className="mt-1 text-ink-secondary">Visual: {scene.visualInstructions}</div>
-                <div className="text-ink-muted">Animation: {scene.animationRequirements}</div>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
     </Card>
   );
 }
@@ -599,12 +435,13 @@ function FlashcardDeck({
       <button
         type="button"
         onClick={() => setFlipped((f) => !f)}
-        className="w-full min-h-[135px] rounded-2xl border border-line-strong bg-surface-subtle p-6 text-center transition-colors hover:border-violet-500/60"
+        aria-pressed={flipped}
+        className="studio-recall-card w-full min-h-[135px] rounded-2xl border border-line-strong bg-surface-subtle p-6 text-center transition-colors hover:border-violet-500/60"
       >
         <div className="text-[11px] font-bold uppercase tracking-wider text-ink-muted">
           {flipped ? 'Answer (Click to Flip Back)' : 'Question (Click to Reveal)'}
         </div>
-        <p className="mt-3 text-sm font-semibold leading-relaxed text-ink-primary">
+        <p key={String(flipped)} className="mt-3 text-sm font-semibold leading-relaxed text-ink-primary">
           {flipped ? card.back : card.front}
         </p>
       </button>
@@ -681,6 +518,21 @@ export function ContentBlockRenderer({
 
   switch (block.type) {
     case 'text':
+      if (block.id === 'studio-worked-check') {
+        return (
+          <Card className="p-4 sm:p-5">
+            <details className="studio-worked-accordion" open>
+              <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-sm font-extrabold text-ink-primary">
+                <span>{block.title ?? 'Worked concept check'}</span>
+                <ChevronDown className="h-4 w-4 text-ink-muted" aria-hidden="true" />
+              </summary>
+              <div className="mt-3 border-t border-line pt-3 prose prose-sm dark:prose-invert max-w-none text-ink-secondary leading-relaxed">
+                <ReactMarkdown remarkPlugins={[remarkGfm]}>{block.markdown}</ReactMarkdown>
+              </div>
+            </details>
+          </Card>
+        );
+      }
       return (
         <Card interaction="spotlight" reveal className="p-6 space-y-4">
           {block.title && (
@@ -714,7 +566,7 @@ export function ContentBlockRenderer({
       );
 
     case 'video':
-      return <VideoLearningBlock block={block} />;
+      return null;
 
     case 'diagram':
       if (block.engine === 'nested_spectrum') {
@@ -732,26 +584,42 @@ export function ContentBlockRenderer({
 
     case 'code':
       return (
-        <Card className="p-5 space-y-3">
-          <div className="flex items-center justify-between">
+        <Card className="p-5 sm:p-6 space-y-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <Terminal className="h-4 w-4 text-cyan-500" />
-              <h3 className="text-sm font-bold text-ink-primary">{block.title}</h3>
+              <Terminal className="h-4 w-4 text-violet-600 dark:text-violet-300" />
+              <h3 className="text-sm font-extrabold text-ink-primary">{block.title}</h3>
             </div>
-            <Badge variant="default">{block.language}</Badge>
+            <Badge variant="violet">{block.language}</Badge>
           </div>
           <pre className="overflow-x-auto rounded-xl border border-line bg-[#0b1020] p-4 font-mono text-xs leading-relaxed text-slate-100">
             <code>{block.code}</code>
           </pre>
           {block.expectedOutput && (
-            <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3">
-              <div className="text-[11px] font-bold uppercase text-emerald-700 dark:text-emerald-300">
+            <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3.5">
+              <div className="text-[11px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
                 Expected Output
               </div>
               <pre className="mt-1 font-mono text-xs text-ink-primary">{block.expectedOutput}</pre>
             </div>
           )}
-          <p className="text-xs leading-relaxed text-ink-secondary">{block.explanation}</p>
+          <div className="rounded-xl border border-line bg-surface-subtle/60">
+            <button
+              type="button"
+              aria-expanded={showAdvanced}
+              aria-controls={advancedId}
+              onClick={() => setShowAdvanced((v) => !v)}
+              className="flex w-full items-center justify-between px-4 py-2.5 text-xs font-bold text-violet-700 dark:text-violet-300"
+            >
+              <span>Walkthrough &amp; Explanation</span>
+              {showAdvanced ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
+            </button>
+            <BentoPanel open={showAdvanced} id={advancedId}>
+              <div className="border-t border-line px-4 py-3 text-xs leading-relaxed text-ink-secondary">
+                {block.explanation}
+              </div>
+            </BentoPanel>
+          </div>
         </Card>
       );
 
@@ -796,30 +664,33 @@ export function ContentBlockRenderer({
 
     case 'external_reference':
       return (
-        <Card className="p-5 space-y-3">
-          <h3 className="text-sm font-bold text-ink-primary">
-            Official Documentation & Verified Reading
-          </h3>
-          <div className="space-y-2">
-            {block.items.filter(({ url }) => !/^https?:\/\/(?:[^/]+\.)?(?:youtube(?:-nocookie)?\.com|youtu\.be)(?:[/:?#]|$)/i.test(url)).map((item) => (
-              <a
-                key={item.url}
-                href={item.url}
-                target="_blank"
-                rel="noreferrer"
-                className="flex items-center justify-between rounded-xl border border-line bg-surface-subtle p-3 hover:border-blue-500/60 transition-colors"
-              >
-                <div>
-                  <div className="text-xs font-bold text-ink-primary">
-                    {item.title}{' '}
-                    <span className="font-normal text-ink-muted">• {item.org}</span>
+        <Card className="p-4 sm:p-5">
+          <details className="studio-worked-accordion">
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-sm font-bold text-ink-primary">
+              <span>Official Documentation &amp; Verified Reading ({block.items.length})</span>
+              <ChevronDown className="h-4 w-4 text-ink-muted" aria-hidden="true" />
+            </summary>
+            <div className="mt-3 space-y-2 border-t border-line pt-3">
+              {block.items.filter(({ url }) => !/^https?:\/\/(?:[^/]+\.)?(?:youtube(?:-nocookie)?\.com|youtu\.be)(?:[/:?#]|$)/i.test(url)).map((item) => (
+                <a
+                  key={item.url}
+                  href={item.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="flex items-center justify-between rounded-xl border border-line bg-surface-subtle p-3 hover:border-blue-500/60 transition-colors"
+                >
+                  <div>
+                    <div className="text-xs font-bold text-ink-primary">
+                      {item.title}{' '}
+                      <span className="font-normal text-ink-muted">• {item.org}</span>
+                    </div>
+                    <p className="mt-0.5 text-xs text-ink-secondary">{item.note}</p>
                   </div>
-                  <p className="mt-0.5 text-xs text-ink-secondary">{item.note}</p>
-                </div>
-                <ExternalLink className="h-4 w-4 shrink-0 text-blue-500" />
-              </a>
-            ))}
-          </div>
+                  <ExternalLink className="h-4 w-4 shrink-0 text-blue-500" />
+                </a>
+              ))}
+            </div>
+          </details>
         </Card>
       );
   }

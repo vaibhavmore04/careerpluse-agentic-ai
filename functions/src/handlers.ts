@@ -1,10 +1,11 @@
+import { CERTIFICATE_COLLECTION, CERTIFICATE_ID_PATTERN, CERTIFICATION, CourseCertificateSchema } from '../../content/modules/certification';
 import { z } from 'zod';
 import { createHash, randomUUID } from 'crypto';
 import {
   COURSE_ID,
-  COURSE_MODULE_COUNT,
-  COURSE_XP,
   getCompletedLessons,
+  getCompletedStages,
+  hasLessonActivity,
   getCourseProgress,
   validApplySubmission,
 } from '../../content/modules/courseProgress';
@@ -13,7 +14,7 @@ import { FINAL_ANSWER_KEYS, FINAL_QUIZZES } from '../../content/modules/finalAss
 import { gradeQuiz, markStage, recordLab, recordQuiz, requireLesson, type ActivityProgress } from '../../content/modules/progressActions';
 import { resolveActivityTimeZone } from '../../content/modules/activityDate';
 import { buildSimulatedTutorReply } from '../../content/modules/simulatedTutor';
-import { QuizAnswerKeySchema, QuizSchema } from '../../content/schemas/curriculum';
+import { LearningStageKeySchema, QuizAnswerKeySchema, QuizSchema, StageCompletionKeySchema, stageActivities } from '../../content/schemas/curriculum';
 
 export class FunctionError extends Error {
   constructor(
@@ -50,18 +51,8 @@ export const CompleteStageInputSchema = z.object({
   courseId: z.string().min(1).max(80),
   moduleId: z.string().min(1).max(80).default('mod-01'),
   lessonId: z.string().min(1).max(80),
-  stageKey: z.enum([
-    'discover',
-    'watch',
-    'understand',
-    'experiment',
-    'build',
-    'evaluate',
-    'apply',
-    'reflect',
-  ]),
+  stageKey: StageCompletionKeySchema,
   predictionChoice: z.number().int().nonnegative().optional(),
-  skillTags: z.array(z.string().max(60)).max(10).optional(),
 });
 
 export const SubmitQuizInputSchema = z.object({
@@ -119,7 +110,7 @@ export async function handleCompleteLessonStage(uid: string | null, rawData: unk
   return store.runTransaction(async (tx) => {
     const current = await readActivityProgress(tx, path, uid);
     let submitted = false;
-    if (stageKey === 'apply') {
+    if (stageActivities(stageKey).includes('apply') && !hasLessonActivity(current, lessonId, 'apply')) {
       checkProgress(() => requireLesson(current, lessonId));
       const note = (await tx.get(`users/${uid}/notes/apply_${lessonId}`)).data();
       try {
@@ -134,7 +125,9 @@ export async function handleCompleteLessonStage(uid: string | null, rawData: unk
     return {
       xpAwarded,
       xpTotal: getCourseProgress(evidence).xp,
-      completedStages: evidence.stageProgressMap?.[lessonId] ?? [],
+      completedStages: LearningStageKeySchema.safeParse(stageKey).success
+        ? getCompletedStages(evidence, lessonId)
+        : evidence.stageProgressMap?.[lessonId] ?? [],
       lessonCompleted: getCompletedLessons(evidence).includes(lessonId),
     };
   });
@@ -281,112 +274,69 @@ export async function handleAskLessonTutor(
   return { mode: 'live_api' as const, reply };
 }
 
-export interface CourseCertificateRecord {
-  certId: string;
-  uid: string;
-  studentName: string;
-  courseId: string;
-  courseTitle: string;
-  achievement: string;
-  xpEarned: number;
-  modulesCompleted: number;
-  issuedAt: string;
-  verifiedByFirebase: boolean;
-}
-
 const CertificateInputSchema = z.object({
-  displayName: z.string().trim().min(1).max(120).optional(),
+  preview: z.literal(false).optional(),
 });
 
 export async function handleIssueCourseCertificate(
   uid: string | null,
   rawData: unknown,
-  store: StoreAdapter
-): Promise<{ certificate: CourseCertificateRecord; alreadyIssued: boolean }> {
-  if (!uid) {
-    throw new FunctionError('unauthenticated', 'Sign in required to issue an official certificate.');
-  }
-  const parsed = CertificateInputSchema.safeParse(rawData ?? {});
-  if (!parsed.success) {
-    throw new FunctionError('invalid-argument', 'Invalid certificate request payload.');
+  store: StoreAdapter,
+  policy?: { verificationBase: string; mode: 'official' | 'emulator' },
+) {
+  if (!uid) throw new FunctionError('unauthenticated', 'Sign in to issue a certificate.');
+  if (!policy) throw new FunctionError('failed-precondition', 'Official issuance is not enabled.');
+  if (!CertificateInputSchema.safeParse(rawData ?? {}).success) {
+    throw new FunctionError('invalid-argument', 'Certificates are not issued in Preview Mode.');
   }
 
-  const digest = createHash('sha256').update(`${uid}:${COURSE_ID}`).digest('hex').slice(0, 10).toUpperCase();
-  const certId = `CP-AIM-${digest}`;
-  const certPath = `certificates/${certId}`;
-  const progressPath = `users/${uid}/progress/${COURSE_ID}`;
-  const userPath = `users/${uid}`;
-
-  return store.runTransaction(async (tx) => {
-    const existingCert = await tx.get(certPath);
-    if (existingCert.exists && existingCert.data()) {
-      const data = existingCert.data()!;
-      return {
-        alreadyIssued: true,
-        certificate: {
-          certId: String(data.certId ?? certId),
-          uid: String(data.uid ?? uid),
-          studentName: String(data.studentName ?? 'CareerPluse Graduate'),
-          courseId: String(data.courseId ?? COURSE_ID),
-          courseTitle: String(data.courseTitle ?? 'Master Program in Agentic AI & Generative AI'),
-          achievement: String(data.achievement ?? 'AI Master'),
-          xpEarned: Number(data.xpEarned ?? COURSE_XP),
-          modulesCompleted: Number(data.modulesCompleted ?? COURSE_MODULE_COUNT),
-          issuedAt: String(data.issuedAt ?? new Date().toISOString()),
-          verifiedByFirebase: true,
-        },
-      };
+  const generatedId = `CP-AIM-${randomUUID().replaceAll('-', '').toUpperCase()}`;
+  const progress = `users/${uid}/progress/${COURSE_ID}`;
+  return store.runTransaction(async tx => {
+    const [progressSnap, userSnap] = await Promise.all([tx.get(progress), tx.get(`users/${uid}`)]);
+    const evidence = progressSnap.data() ?? {};
+    if (!getCourseProgress(evidence).courseCompleted) {
+      throw new FunctionError('failed-precondition', 'Complete all required activities, 30 Boss Battles, and 1,000 XP first.');
     }
 
-    const [progressSnap, userSnap] = await Promise.all([tx.get(progressPath), tx.get(userPath)]);
-    const progressData = progressSnap.exists ? (progressSnap.data() ?? {}) : {};
-    const summary = getCourseProgress(progressData as Parameters<typeof getCourseProgress>[0]);
-
-    if (
-      !summary.courseCompleted ||
-      summary.xp !== COURSE_XP ||
-      summary.completedModuleIds.length !== COURSE_MODULE_COUNT
-    ) {
-      throw new FunctionError(
-        'failed-precondition',
-        'Complete all 30 modules, mandatory activities, module finals, and 1,000 XP to unlock your official certificate.'
-      );
+    const pointer = evidence.certificateId;
+    const previousId = typeof pointer === 'string' && CERTIFICATE_ID_PATTERN.test(pointer) ? pointer : undefined;
+    const certId = previousId ?? generatedId;
+    const path = `${CERTIFICATE_COLLECTION}/${certId}`;
+    const existing = await tx.get(path);
+    if (existing.exists) {
+      if (!previousId) throw new FunctionError('resource-exhausted', 'Retry certificate issuance.');
+      const parsed = CourseCertificateSchema.safeParse(existing.data());
+      if (!parsed.success || parsed.data.certId !== certId) throw new FunctionError('unavailable', 'Certificate record needs review.');
+      if (parsed.data.status === 'revoked') throw new FunctionError('failed-precondition', 'This certificate has been revoked.');
+      return { alreadyIssued: true, certificate: parsed.data };
     }
 
-    const profileName = userSnap.exists ? userSnap.data()?.displayName : undefined;
-    const studentName =
-      typeof profileName === 'string' && profileName.trim().length > 0
-        ? profileName.trim()
-        : parsed.data.displayName || 'CareerPluse Graduate';
-
-    const issuedAt = new Date().toISOString();
-    const record: CourseCertificateRecord = {
-      certId,
-      uid,
-      studentName,
-      courseId: COURSE_ID,
-      courseTitle: 'Master Program in Agentic AI & Generative AI',
-      achievement: 'AI Master',
-      xpEarned: COURSE_XP,
-      modulesCompleted: COURSE_MODULE_COUNT,
-      issuedAt,
-      verifiedByFirebase: true,
-    };
-
-    tx.set(certPath, {
-      ...record,
-      createdAt: store.serverTimestamp(),
+    // Older verified credentials keep their existing ID, name and issue date.
+    const legacy = previousId ? (await tx.get(`certificates/${previousId}`)).data() : undefined;
+    if (pointer && (!legacy || legacy.uid !== uid || legacy.verifiedByFirebase !== true
+      || legacy.status === 'revoked' || legacy.revoked === true)) {
+      throw new FunctionError('failed-precondition', 'The existing certificate needs issuer review.');
+    }
+    const studentName = legacy?.studentName ?? userSnap.data()?.displayName;
+    if (typeof studentName !== 'string' || !studentName.trim() || studentName.trim().length > 120) {
+      throw new FunctionError('failed-precondition', 'Add your name to your student profile before issuing a certificate.');
+    }
+    // Existing browser labs are formative. Production issuance requires an independent issuer review.
+    if (policy.mode === 'official') {
+      const approval = (await tx.get(`users/${uid}/certificate_approvals/${COURSE_ID}`)).data();
+      if (approval?.approved !== true || approval.studentName !== studentName.trim()) {
+        throw new FunctionError('failed-precondition', 'Official issuance is awaiting issuer review of your completion evidence.');
+      }
+    }
+    const verificationUrl = new URL(policy.verificationBase);
+    verificationUrl.pathname = verificationUrl.pathname.replace(/\/$/, '') + '/' + certId;
+    const certificate = CourseCertificateSchema.parse({
+      ...CERTIFICATION, certId, studentName, issuedAt: legacy?.issuedAt ?? new Date().toISOString(),
+      status: 'valid', issuerMode: policy.mode, verificationUrl: verificationUrl.href,
     });
-    tx.set(
-      progressPath,
-      {
-        certificateId: certId,
-        certificateIssuedAt: issuedAt,
-        updatedAt: store.serverTimestamp(),
-      },
-      true
-    );
-
-    return { alreadyIssued: false, certificate: record };
+    tx.set(path, certificate);
+    tx.set(progress, { certificateId: certId, certificateIssuedAt: certificate.issuedAt, updatedAt: store.serverTimestamp() }, true);
+    return { alreadyIssued: Boolean(previousId), certificate };
   });
 }

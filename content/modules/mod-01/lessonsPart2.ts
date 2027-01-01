@@ -55,7 +55,7 @@ export const LESSONS_PART_2: Lesson[] = [
       },
     ],
     stages: {
-      discover: [
+      learn: [
         {
           id: 'b-01-04-disc',
           type: 'text',
@@ -63,9 +63,6 @@ export const LESSONS_PART_2: Lesson[] = [
           markdown:
             'Think about how people actually ask for help on WhatsApp or support desks: they take a photo of a broken device screen, snap a bill, or send a 6-second voice note.\n\n**Multimodal AI** equips your applications to see, hear, speak, and reason across formats.',
         },
-      ],
-      watch: [{ id: 'demo', type: 'text', markdown: 'Try the interactive experiment and compare its outputs.' }],
-      understand: [
         {
           id: 'b-01-04-diag',
           type: 'diagram',
@@ -89,7 +86,8 @@ export const LESSONS_PART_2: Lesson[] = [
             'VLMs typically pair a ViT (Vision Transformer) patch encoder with a projection adapter mapping visual patch embeddings into the LLM token embedding dimension.',
         },
       ],
-      experiment: [
+      explore: [
+        { id: 'demo', type: 'text', markdown: 'Try the interactive experiment and compare its outputs.' },
         {
           id: 'b-01-04-sim',
           type: 'interactive_simulation',
@@ -99,7 +97,7 @@ export const LESSONS_PART_2: Lesson[] = [
           isIllustrativeSimulation: true,
         },
       ],
-      build: [
+      practice: [
         {
           id: 'b-01-04-lab',
           type: 'coding_exercise',
@@ -108,18 +106,6 @@ export const LESSONS_PART_2: Lesson[] = [
           summary: 'Write a clean Python router matching incoming media types to the right AI pipeline.',
           assessmentType: 'formative_practice',
         },
-      ],
-      evaluate: [
-        {
-          id: 'b-01-04-quiz',
-          type: 'quiz',
-          quizId: 'quiz-01-04',
-          title: 'Concept & Debugging Quiz (5 Questions)',
-          passThreshold: 70,
-          assessmentType: 'practice_quiz',
-        },
-      ],
-      apply: [
         {
           id: 'b-01-04-apply',
           type: 'project_task',
@@ -142,7 +128,17 @@ export const LESSONS_PART_2: Lesson[] = [
           ],
         },
       ],
-      reflect: [
+      challenge: [
+        {
+          id: 'b-01-04-quiz',
+          type: 'quiz',
+          quizId: 'quiz-01-04',
+          title: 'Concept & Debugging Quiz (5 Questions)',
+          passThreshold: 70,
+          assessmentType: 'practice_quiz',
+        },
+      ],
+      review: [
         {
           id: 'b-01-04-fc',
           type: 'flashcard',
@@ -219,7 +215,7 @@ export const LESSONS_PART_2: Lesson[] = [
       },
     ],
     stages: {
-      discover: [
+      learn: [
         {
           id: 'b-01-05-disc',
           type: 'text',
@@ -227,9 +223,6 @@ export const LESSONS_PART_2: Lesson[] = [
           markdown:
             'Ask a regular chatbot: *"Check whether order #4821 qualifies for a refund and email the summary."* A plain LLM cannot open your database or send an email—it can only guess.\n\n**An AI Agent** connects that LLM brain to **Tools**, **Memory**, and a **Control Loop** so it can look up real facts step by step.',
         },
-      ],
-      watch: [{ id: 'demo', type: 'text', markdown: 'Try the interactive experiment and compare its outputs.' }],
-      understand: [
         {
           id: 'b-01-05-diag',
           type: 'diagram',
@@ -287,7 +280,8 @@ export const LESSONS_PART_2: Lesson[] = [
             'Modern agent runtimes represent agent state as an explicit directed graph or state machine (e.g., LangGraph) where each node updates typed state and conditional edges route to tool execution, reflection, or termination.',
         },
       ],
-      experiment: [
+      explore: [
+        { id: 'demo', type: 'text', markdown: 'Try the interactive experiment and compare its outputs.' },
         {
           id: 'b-01-05-sim',
           type: 'interactive_simulation',
@@ -297,7 +291,7 @@ export const LESSONS_PART_2: Lesson[] = [
           isIllustrativeSimulation: true,
         },
       ],
-      build: [
+      practice: [
         {
           id: 'b-01-05-lab',
           type: 'coding_exercise',
@@ -306,18 +300,6 @@ export const LESSONS_PART_2: Lesson[] = [
           summary: 'Implement a safe Python agent loop enforcing `max_steps`.',
           assessmentType: 'formative_practice',
         },
-      ],
-      evaluate: [
-        {
-          id: 'b-01-05-quiz',
-          type: 'quiz',
-          quizId: 'quiz-01-05',
-          title: 'Concept & Debugging Quiz (5 Questions)',
-          passThreshold: 70,
-          assessmentType: 'practice_quiz',
-        },
-      ],
-      apply: [
         {
           id: 'b-01-05-apply',
           type: 'project_task',
@@ -340,7 +322,17 @@ export const LESSONS_PART_2: Lesson[] = [
           ],
         },
       ],
-      reflect: [
+      challenge: [
+        {
+          id: 'b-01-05-quiz',
+          type: 'quiz',
+          quizId: 'quiz-01-05',
+          title: 'Concept & Debugging Quiz (5 Questions)',
+          passThreshold: 70,
+          assessmentType: 'practice_quiz',
+        },
+      ],
+      review: [
         {
           id: 'b-01-05-fc',
           type: 'flashcard',
@@ -424,7 +416,7 @@ export const LESSONS_PART_2: Lesson[] = [
       },
     ],
     stages: {
-      discover: [
+      learn: [
         {
           id: 'b-01-06-disc',
           type: 'text',
@@ -432,9 +424,6 @@ export const LESSONS_PART_2: Lesson[] = [
           markdown:
             'Beginners often ask *"Which agent framework should I use?"* Experienced AI engineers ask *"Can regular code or a single RAG call solve this faster, cheaper, and more reliably?"*\n\nIn this final Module 01 lesson, you will master the **4-Tier AI Decision Ladder**.',
         },
-      ],
-      watch: [{ id: 'demo', type: 'text', markdown: 'Try the interactive experiment and compare its outputs.' }],
-      understand: [
         {
           id: 'b-01-06-diag',
           type: 'diagram',
@@ -460,7 +449,8 @@ export const LESSONS_PART_2: Lesson[] = [
             'Agentic systems trade latency and compounding step failure rates ($p^k$ across $k$ steps) for generality. Constraining workflows into deterministic DAGs whenever steps are known ahead of time dramatically boosts production reliability.',
         },
       ],
-      experiment: [
+      explore: [
+        { id: 'demo', type: 'text', markdown: 'Try the interactive experiment and compare its outputs.' },
         {
           id: 'b-01-06-sim',
           type: 'interactive_simulation',
@@ -470,7 +460,7 @@ export const LESSONS_PART_2: Lesson[] = [
           isIllustrativeSimulation: true,
         },
       ],
-      build: [
+      practice: [
         {
           id: 'b-01-06-lab',
           type: 'coding_exercise',
@@ -479,18 +469,6 @@ export const LESSONS_PART_2: Lesson[] = [
           summary: 'Code the Simplicity Ladder priority rules in Python.',
           assessmentType: 'formative_practice',
         },
-      ],
-      evaluate: [
-        {
-          id: 'b-01-06-quiz',
-          type: 'quiz',
-          quizId: 'quiz-01-06',
-          title: 'Module 01 Capstone Quiz (5 Questions)',
-          passThreshold: 70,
-          assessmentType: 'practice_quiz',
-        },
-      ],
-      apply: [
         {
           id: 'b-01-06-apply',
           type: 'project_task',
@@ -513,7 +491,17 @@ export const LESSONS_PART_2: Lesson[] = [
           ],
         },
       ],
-      reflect: [
+      challenge: [
+        {
+          id: 'b-01-06-quiz',
+          type: 'quiz',
+          quizId: 'quiz-01-06',
+          title: 'Module 01 Capstone Quiz (5 Questions)',
+          passThreshold: 70,
+          assessmentType: 'practice_quiz',
+        },
+      ],
+      review: [
         {
           id: 'b-01-06-fc',
           type: 'flashcard',

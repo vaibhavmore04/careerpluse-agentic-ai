@@ -19,7 +19,6 @@ import {
   AVAILABLE_LABS,
   AVAILABLE_QUIZZES,
   AVAILABLE_ANSWER_KEYS,
-  AVAILABLE_VIDEO_PACKAGES,
 } from '../modules/available';
 import { COURSE_MEDIA_CATALOG } from '../media/mediaCatalog';
 
@@ -74,16 +73,12 @@ async function main(): Promise<void> {
     batch.set(db.doc(`quiz_answer_keys/${key.quizId}`), key);
   }
 
-  for (const pkg of Object.values(AVAILABLE_VIDEO_PACKAGES)) {
-    batch.set(db.doc(`video_packages/${pkg.id}`), { ...pkg, status: 'published' });
-  }
-
   const catalogRef = db.doc(`media_catalog/${COURSE_MEDIA_CATALOG.courseId}`);
   batch.set(catalogRef, COURSE_MEDIA_CATALOG);
 
   await batch.commit();
   console.log(
-    `Seeded Firestore: 1 course, 1 manifest (6 phases), 30 modules, ${AVAILABLE_LESSONS.length} lessons, ${Object.keys(AVAILABLE_LABS).length} labs + private solutions, ${Object.keys({ ...AVAILABLE_QUIZZES, ...FINAL_QUIZZES }).length} quizzes + protected answer keys, ${Object.keys(AVAILABLE_VIDEO_PACKAGES).length} video packages, 1 media catalog.`
+    `Seeded Firestore: 1 course, 1 manifest (6 phases), 30 modules, ${AVAILABLE_LESSONS.length} lessons, ${Object.keys(AVAILABLE_LABS).length} labs + private solutions, ${Object.keys({ ...AVAILABLE_QUIZZES, ...FINAL_QUIZZES }).length} quizzes + protected answer keys, 1 media catalog.`
   );
 }
 

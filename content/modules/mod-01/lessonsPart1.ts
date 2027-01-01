@@ -69,7 +69,7 @@ export const LESSONS_PART_1: Lesson[] = [
       },
     ],
     stages: {
-      discover: [
+      learn: [
         {
           id: 'b-01-01-disc',
           type: 'text',
@@ -77,9 +77,6 @@ export const LESSONS_PART_1: Lesson[] = [
           markdown:
             'Every day you rely on three very different kinds of smart software without noticing:\n\n1. A form rejects a 9-digit mobile number immediately.\n2. Your email inbox moves suspicious lottery messages straight to **Spam**.\n3. Your phone’s camera searches your gallery for `"birthday cake"` photos.\n\n**Why this matters:** Companies often waste budget trying to use complex neural networks where a simple check or lightweight ML model works better. In this lesson, you will build a rock-solid mental model of **AI**, **Machine Learning**, and **Deep Learning**.',
         },
-      ],
-      watch: [{ id: 'demo', type: 'text', markdown: 'Try the interactive experiment and compare its outputs.' }],
-      understand: [
         {
           id: 'b-01-01-diag',
           type: 'diagram',
@@ -123,7 +120,8 @@ Risk score: 1.0`,
             'The first function checks an exact text format deterministically. The second multiplies inputs by learned weights to produce a continuous risk score.',
         },
       ],
-      experiment: [
+      explore: [
+        { id: 'demo', type: 'text', markdown: 'Try the interactive experiment and compare its outputs.' },
         {
           id: 'b-01-01-sim',
           type: 'interactive_simulation',
@@ -134,7 +132,7 @@ Risk score: 1.0`,
           isIllustrativeSimulation: true,
         },
       ],
-      build: [
+      practice: [
         {
           id: 'b-01-01-lab',
           type: 'coding_exercise',
@@ -143,18 +141,6 @@ Risk score: 1.0`,
           summary: 'Step-by-step guided Python exercise running safely inside your browser Web Worker.',
           assessmentType: 'formative_practice',
         },
-      ],
-      evaluate: [
-        {
-          id: 'b-01-01-quiz',
-          type: 'quiz',
-          quizId: 'quiz-01-01',
-          title: 'Concept & Debugging Quiz (5 Questions)',
-          passThreshold: 70,
-          assessmentType: 'practice_quiz',
-        },
-      ],
-      apply: [
         {
           id: 'b-01-01-apply',
           type: 'project_task',
@@ -178,7 +164,17 @@ Risk score: 1.0`,
           ],
         },
       ],
-      reflect: [
+      challenge: [
+        {
+          id: 'b-01-01-quiz',
+          type: 'quiz',
+          quizId: 'quiz-01-01',
+          title: 'Concept & Debugging Quiz (5 Questions)',
+          passThreshold: 70,
+          assessmentType: 'practice_quiz',
+        },
+      ],
+      review: [
         {
           id: 'b-01-01-fc',
           type: 'flashcard',
@@ -296,7 +292,7 @@ Risk score: 1.0`,
       },
     ],
     stages: {
-      discover: [
+      learn: [
         {
           id: 'b-01-02-disc',
           type: 'text',
@@ -304,9 +300,6 @@ Risk score: 1.0`,
           markdown:
             'Imagine watching a cricket match. The **umpire** watches a ball and outputs one fixed decision: *Out* or *Not Out*. Meanwhile, a **sports journalist** watches the same match and writes a brand-new 200-word match report.\n\nIn AI engineering, **Discriminative AI** acts like the umpire (judging/classifying), while **Generative AI** acts like the journalist (creating new content).',
         },
-      ],
-      watch: [{ id: 'demo', type: 'text', markdown: 'Try the interactive experiment and compare its outputs.' }],
-      understand: [
         {
           id: 'b-01-02-diag',
           type: 'diagram',
@@ -329,7 +322,8 @@ Risk score: 1.0`,
             'Discriminative models directly parameterize conditional likelihood $P(y \\mid x)$, avoiding the harder task of modeling $P(x)$. Generative models learn joint or conditional synthesis distributions $P(x)$ or $P(x \\mid c)$, enabling sampling via autoregressive decoding or iterative denoising.',
         },
       ],
-      experiment: [
+      explore: [
+        { id: 'demo', type: 'text', markdown: 'Try the interactive experiment and compare its outputs.' },
         {
           id: 'b-01-02-sim',
           type: 'interactive_simulation',
@@ -339,7 +333,7 @@ Risk score: 1.0`,
           isIllustrativeSimulation: true,
         },
       ],
-      build: [
+      practice: [
         {
           id: 'b-01-02-lab',
           type: 'coding_exercise',
@@ -348,18 +342,6 @@ Risk score: 1.0`,
           summary: 'Practice writing a threshold classifier and a probability picker in Python.',
           assessmentType: 'formative_practice',
         },
-      ],
-      evaluate: [
-        {
-          id: 'b-01-02-quiz',
-          type: 'quiz',
-          quizId: 'quiz-01-02',
-          title: 'Concept & Debugging Quiz (5 Questions)',
-          passThreshold: 70,
-          assessmentType: 'practice_quiz',
-        },
-      ],
-      apply: [
         {
           id: 'b-01-02-apply',
           type: 'project_task',
@@ -382,7 +364,17 @@ Risk score: 1.0`,
           ],
         },
       ],
-      reflect: [
+      challenge: [
+        {
+          id: 'b-01-02-quiz',
+          type: 'quiz',
+          quizId: 'quiz-01-02',
+          title: 'Concept & Debugging Quiz (5 Questions)',
+          passThreshold: 70,
+          assessmentType: 'practice_quiz',
+        },
+      ],
+      review: [
         {
           id: 'b-01-02-fc',
           type: 'flashcard',
@@ -468,7 +460,7 @@ Risk score: 1.0`,
       },
     ],
     stages: {
-      discover: [
+      learn: [
         {
           id: 'b-01-03-disc',
           type: 'text',
@@ -476,9 +468,6 @@ Risk score: 1.0`,
           markdown:
             'When you type `"The capital of Maharashtra is..."` into an AI chatbot, it predicts `"Mumbai"`—not by looking up a fixed spreadsheet, but by computing probabilities learned from massive amounts of text.\n\nUnderstanding **tokens**, **context windows**, and **temperature** turns an LLM from a mysterious black box into a predictable engineering component.',
         },
-      ],
-      watch: [{ id: 'demo', type: 'text', markdown: 'Try the interactive experiment and compare its outputs.' }],
-      understand: [
         {
           id: 'b-01-03-diag',
           type: 'diagram',
@@ -502,7 +491,8 @@ Risk score: 1.0`,
             'Transformers compute scaled dot-product attention $\\text{Attention}(Q,K,V)=\\text{softmax}(QK^T/\\sqrt{d_k})V$ across multiple heads, allowing tokens to exchange contextual meaning regardless of distance within the context window.',
         },
       ],
-      experiment: [
+      explore: [
+        { id: 'demo', type: 'text', markdown: 'Try the interactive experiment and compare its outputs.' },
         {
           id: 'b-01-03-sim',
           type: 'interactive_simulation',
@@ -512,7 +502,7 @@ Risk score: 1.0`,
           isIllustrativeSimulation: true,
         },
       ],
-      build: [
+      practice: [
         {
           id: 'b-01-03-lab',
           type: 'coding_exercise',
@@ -521,18 +511,6 @@ Risk score: 1.0`,
           summary: 'Write a beginner-guided Python estimator preventing context-window overflow.',
           assessmentType: 'formative_practice',
         },
-      ],
-      evaluate: [
-        {
-          id: 'b-01-03-quiz',
-          type: 'quiz',
-          quizId: 'quiz-01-03',
-          title: 'Concept & Debugging Quiz (5 Questions)',
-          passThreshold: 70,
-          assessmentType: 'practice_quiz',
-        },
-      ],
-      apply: [
         {
           id: 'b-01-03-apply',
           type: 'project_task',
@@ -555,7 +533,17 @@ Risk score: 1.0`,
           ],
         },
       ],
-      reflect: [
+      challenge: [
+        {
+          id: 'b-01-03-quiz',
+          type: 'quiz',
+          quizId: 'quiz-01-03',
+          title: 'Concept & Debugging Quiz (5 Questions)',
+          passThreshold: 70,
+          assessmentType: 'practice_quiz',
+        },
+      ],
+      review: [
         {
           id: 'b-01-03-fc',
           type: 'flashcard',

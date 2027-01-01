@@ -4,11 +4,11 @@ All curriculum content is validated against Zod schemas in `content/schemas/curr
 
 ## Module Registration Checklist (For Modules 02–30)
 1. Create `content/modules/mod-XX/` containing:
-   - `lessons.ts` (each lesson implementing all 8 stages: `discover`, `watch`, `understand`, `experiment`, `build`, `evaluate`, `apply`, `reflect`)
+   - `lessons.ts` (each lesson implementing `learn`, `explore`, `practice`, `challenge`, and `review`)
    - `labs.ts` (including `starterCodeGuide`, `publicTests`, `hints`, `assessmentType`)
    - `quizzes.ts` (`MOD_XX_QUIZZES` + `MOD_XX_ANSWER_KEYS` with 5–10 questions across `basic`, `intermediate`, `scenario`, `debug`)
    - `videoPackages.ts` (narration script, storyboard scenes, `.vtt` captions, review checklist)
-2. Register the new module's lessons in `MODULE_LESSON_REGISTRY` inside `src/services/contentService.ts`.
+2. Include the module's content in `content/modules/available.ts`.
 3. Update `contentReadiness: 'complete'` and chapter/lesson metadata inside `content/manifest/courseManifest.ts`.
 4. Run `npm run validate:content` to verify schemas, answer-key bounds, and video package links.
 

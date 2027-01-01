@@ -47,7 +47,7 @@ function isThanksOrBye(qNorm: string): boolean {
 
 function findLessonTextBlocks(lesson: Lesson) {
   const blocks: Array<{ title: string; body: string }> = [];
-  for (const stageKey of ['discover', 'understand', 'experiment', 'apply'] as const) {
+  for (const stageKey of ['learn', 'explore', 'practice'] as const) {
     for (const block of lesson.stages[stageKey] as ContentBlock[]) {
       if (block.type === 'text') {
         blocks.push({ title: block.title ?? lesson.title, body: block.markdown });
@@ -58,7 +58,7 @@ function findLessonTextBlocks(lesson: Lesson) {
 }
 
 function findLessonLab(lesson: Lesson) {
-  for (const block of lesson.stages.build as ContentBlock[]) {
+  for (const block of lesson.stages.practice as ContentBlock[]) {
     if (block.type === 'coding_exercise') {
       return AVAILABLE_LABS[block.labId];
     }

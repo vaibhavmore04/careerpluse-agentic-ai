@@ -1,3 +1,4 @@
+import { CourseCertificateSection } from './CourseCertificateSection';
 import { ArrowRight, Sparkles, Trophy } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { COURSE_MODULE_COUNT, COURSE_XP } from '@content/modules/courseProgress';
@@ -5,7 +6,7 @@ import { Badge, Card } from '@/components/ui/Primitives';
 
 export function CourseCompletion({ showProfileLink = false }: { showProfileLink?: boolean }) {
   return (
-    <section aria-label="Course completion" className="learning-reward">
+    <section aria-label="Course completion" className="learning-reward space-y-3">
       <Card interaction="spotlight" className="relative isolate overflow-hidden border-amber-500/35">
         <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 bg-gradient-to-br from-violet-500/20 via-transparent to-amber-400/20" />
         <div className="flex flex-wrap items-center gap-5 px-5 py-6 sm:px-7">
@@ -25,6 +26,7 @@ export function CourseCompletion({ showProfileLink = false }: { showProfileLink?
           </div>
         </div>
       </Card>
+      <CourseCertificateSection />
     </section>
   );
 }

@@ -80,7 +80,7 @@ describe('Cloud Functions Handlers (In-Memory Store Verification)', () => {
       courseId: 'agentic-genai-master', quizId: 'quiz-01-01', lessonId: 'les-01-01',
       answers: { q1: 1, q2: 2, q3: 1, q4: 0, q5: 0 },
     }, adapter);
-    const project = AVAILABLE_LESSONS[0].stages.apply.find((block) => block.type === 'project_task');
+    const project = AVAILABLE_LESSONS[0].stages.practice.find((block) => block.type === 'project_task');
     docs.set('users/student-a/notes/apply_les-01-01', {
       content: JSON.stringify({ responseText: 'Apply a deterministic format check first.', checkedCriteria: project?.checklist.slice(0, 1) }),
     });
@@ -107,6 +107,36 @@ describe('Cloud Functions Handlers (In-Memory Store Verification)', () => {
 
     // Student B remains completely isolated at 0 XP
     expect(docs.get('users/student-b/progress/agentic-genai-master')).toBe(undefined);
+  });
+
+  it('migrates partial legacy progress without rewarding the same activity twice', async () => {
+    const { docs, adapter } = createMemoryStore();
+    const uid = 'legacy-learner';
+    const courseId = 'agentic-genai-master';
+    const moduleId = 'mod-01';
+    const lessonId = 'les-01-01';
+    const path = `users/${uid}/progress/${courseId}`;
+    const submit = (stageKey: string, predictionChoice?: number) =>
+      handleCompleteLessonStage(uid, { courseId, moduleId, lessonId, stageKey, predictionChoice }, adapter);
+
+    await submit('watch', getLessonPrediction(lessonId)?.correctIndex);
+    const before = docs.get(path)!;
+    expect(before.stageProgressMap).toEqual({ [lessonId]: ['watch'] });
+
+    const explore = await submit('explore');
+    expect(explore.completedStages).toEqual(['explore']);
+    expect(explore.xpAwarded).toBe(activityXP(`${lessonId}:experiment`));
+    expect((await submit('explore')).xpAwarded).toBe(0);
+    expect((await submit('experiment')).xpAwarded).toBe(0);
+    expect((await submit('review')).xpAwarded).toBe(0);
+
+    const practiceBefore = docs.get(path);
+    let rejected = false;
+    try { await submit('practice'); } catch (error) {
+      rejected = error instanceof FunctionError && error.code === 'failed-precondition';
+    }
+    expect(rejected).toBe(true);
+    expect(docs.get(path)).toEqual(practiceBefore);
   });
 
   it('scores quizzes server-side, returns weak tags, and prevents duplicate quiz XP', async () => {
@@ -194,7 +224,7 @@ describe('Cloud Functions Handlers (In-Memory Store Verification)', () => {
       const answers = Object.fromEntries(Object.entries(MOD_01_ANSWER_KEYS[quizId].answers)
         .map(([id, key]) => [id, key.correctIndex]));
       await handleSubmitQuizAttempt(uid, { courseId, quizId, lessonId, answers }, adapter);
-      const project = lesson.stages.apply.find((block) => block.type === 'project_task');
+      const project = lesson.stages.practice.find((block) => block.type === 'project_task');
       await adapter.runTransaction(async (tx) => {
         tx.set(`users/${uid}/notes/apply_${lessonId}`, {
           content: JSON.stringify({ responseText: 'Test a representative input and edge case.', checkedCriteria: project?.checklist.slice(0, 1) }),
@@ -245,7 +275,7 @@ describe('Cloud Functions Handlers (In-Memory Store Verification)', () => {
         const totalTests = AVAILABLE_LABS[labId].publicTests.length;
         await handleSubmitLabPass(uid, { courseId, labId, lessonId, code: 'practice', passedTests: totalTests, totalTests }, adapter);
         await handleSubmitQuizAttempt(uid, { courseId, quizId, lessonId, answers: answers(AVAILABLE_ANSWER_KEYS[quizId]) }, adapter);
-        const project = lesson.stages.apply.find((block) => block.type === 'project_task');
+        const project = lesson.stages.practice.find((block) => block.type === 'project_task');
         await adapter.runTransaction(async (tx) => {
           tx.set("users/" + uid + "/notes/apply_" + lessonId, {
             content: JSON.stringify({ responseText: 'Check the expected result for a representative edge case.', checkedCriteria: project?.checklist.slice(0, 1) }),
@@ -269,21 +299,30 @@ describe('Cloud Functions Handlers (In-Memory Store Verification)', () => {
     }
 
     // Verify server-side certificate issuance & duplicate prevention
+    const policy = { verificationBase: 'http://localhost:5173/verify', mode: 'emulator' as const };
     let earlyCode = '';
     try {
-      await handleIssueCourseCertificate('incomplete-student', {}, adapter);
+      await handleIssueCourseCertificate('incomplete-student', {}, adapter, policy);
     } catch (err) {
       earlyCode = (err as FunctionError).code;
     }
     expect(earlyCode).toBe('failed-precondition');
 
-    const firstIssue = await handleIssueCourseCertificate(uid, { displayName: 'Ada Lovelace' }, adapter);
+    await adapter.runTransaction(async tx => tx.set(`users/${uid}`, { displayName: 'Ada Lovelace' }));
+    let productionBlocked = false;
+    try {
+      await handleIssueCourseCertificate(uid, {}, adapter, { verificationBase: 'https://example.com/verify', mode: 'official' });
+    } catch (error) { productionBlocked = (error as FunctionError).code === 'failed-precondition'; }
+    expect(productionBlocked).toBe(true);
+    const firstIssue = await handleIssueCourseCertificate(uid, { displayName: 'Ignored client override' }, adapter, policy);
     expect(firstIssue.alreadyIssued).toBe(false);
     expect(firstIssue.certificate.studentName).toBe('Ada Lovelace');
     expect(firstIssue.certificate.xpEarned).toBe(1000);
-    expect(firstIssue.certificate.verifiedByFirebase).toBe(true);
+    expect(firstIssue.certificate.status).toBe('valid');
+    expect(firstIssue.certificate.verificationUrl).toBe(policy.verificationBase + '/' + firstIssue.certificate.certId);
+    expect('uid' in firstIssue.certificate).toBe(false);
 
-    const secondIssue = await handleIssueCourseCertificate(uid, { displayName: 'Ada Lovelace' }, adapter);
+    const secondIssue = await handleIssueCourseCertificate(uid, {}, adapter, policy);
     expect(secondIssue.alreadyIssued).toBe(true);
     expect(secondIssue.certificate.certId).toBe(firstIssue.certificate.certId);
   });

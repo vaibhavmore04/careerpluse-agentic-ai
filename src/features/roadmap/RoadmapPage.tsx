@@ -1,6 +1,9 @@
+import { CareerPreparation } from '@/features/landing/GraduationSection';
+import { CourseCertificateSection } from '@/features/profile/CourseCertificateSection';
+import { LEARNING_STAGES_META } from '@content/schemas/curriculum';
 import { BentoPanel } from '@/components/ui/PremiumMotion';
-import { COURSE_XP, getCourseProgress, moduleBudget } from '@content/modules/courseProgress';
-import { useEffect, useMemo, useState } from 'react';
+import { COURSE_XP, getCompletedStages, getCourseProgress, moduleBudget } from '@content/modules/courseProgress';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { motion, useReducedMotion } from 'framer-motion';
 import {
@@ -13,11 +16,13 @@ import {
   ChevronDown,
   ChevronRight,
   Clock,
+  Compass,
   Cpu,
   GitBranch,
   Layers,
   List,
   Lock,
+  Network,
   Play,
   Search,
   Shield,
@@ -30,23 +35,29 @@ import { useCourseManifest } from '@/hooks/useCurriculumData';
 import { getLessonsForModule } from '@/services/contentService';
 import { useLearning } from '@/services/learningStore';
 import { Badge, Button, Card, cn } from '@/components/ui/Primitives';
+import { CardArtwork, phaseCover } from '@/components/ui/CardArtwork';
+import { AIOdysseyMap } from '@/components/odyssey/AIOdysseyMap';
+import { useLandingMotion } from '@/components/landing/LandingMotion';
+import './missionMap.css';
 
 const PHASE_ICONS = [Brain, Bot, Layers, Shield, Cpu, Briefcase];
+const missionEase = [0.2, 0.7, 0.25, 1] as const;
 
 export function RoadmapPage() {
+  const map = useLandingMotion();
   const reducedMotion = useReducedMotion();
+  const revealPhases = !reducedMotion && typeof IntersectionObserver !== 'undefined';
   const { data: manifestRes } = useCourseManifest();
   const manifest = manifestRes.data;
   const [searchParams, setSearchParams] = useSearchParams();
-  const initialPhaseParam = searchParams.get('phase');
+  const activePhaseId = searchParams.get('phase');
+  const requestedView = searchParams.get('view');
+  const journeyStart = useRef<HTMLDivElement>(null);
+  const focusJourney = useRef(false);
 
-  const [viewMode, setViewMode] = useState<'journey' | 'detailed'>('journey');
-  const [activePhaseId, setActivePhaseId] = useState<string | null>(() => {
-    if (initialPhaseParam && initialPhaseParam !== 'all') {
-      return manifest.phases.some((p) => p.id === initialPhaseParam) ? initialPhaseParam : null;
-    }
-    return null;
-  });
+  const [viewMode, setViewMode] = useState<'journey' | 'odyssey' | 'detailed'>(() =>
+    requestedView === 'odyssey' || requestedView === 'adventure' ? 'odyssey' : 'journey'
+  );
   const [query, setQuery] = useState('');
   const [collapsedPhases, setCollapsedPhases] = useState<Record<string, boolean>>({
     'phase-2': true,
@@ -58,12 +69,14 @@ export function RoadmapPage() {
   const [expandedModuleId, setExpandedModuleId] = useState<string>('mod-01');
 
   useEffect(() => {
-    const param = searchParams.get('phase');
-    if (param && param !== 'all' && manifest.phases.some((p) => p.id === param)) {
-      setActivePhaseId(param);
-      setViewMode('journey');
+    if (activePhaseId && manifest.phases.some((p) => p.id === activePhaseId)) setViewMode('journey');
+    else if (requestedView === 'odyssey' || requestedView === 'adventure') setViewMode('odyssey');
+    if (focusJourney.current) {
+      focusJourney.current = false;
+      journeyStart.current?.focus({ preventScroll: true });
+      journeyStart.current?.scrollIntoView?.({ block: 'nearest', behavior: 'instant' });
     }
-  }, [searchParams, manifest.phases]);
+  }, [activePhaseId, manifest.phases, requestedView]);
 
   const { progress, enrollCourse, previewEnabled, setPreviewEnabled } = useLearning();
   const { unlockedModuleIds, completedModuleIds } = getCourseProgress(progress);
@@ -104,13 +117,13 @@ export function RoadmapPage() {
       : null;
 
   const openPhaseDetail = (phaseId: string) => {
-    setActivePhaseId(phaseId);
+    focusJourney.current = true;
     setViewMode('journey');
     setSearchParams({ phase: phaseId });
   };
 
   const backToAllPhases = () => {
-    setActivePhaseId(null);
+    focusJourney.current = true;
     setSearchParams({});
   };
 
@@ -119,25 +132,32 @@ export function RoadmapPage() {
   };
 
   return (
-    <div className="mx-auto max-w-7xl space-y-8 px-4 py-10 sm:px-6">
+    <div ref={map} className="mission-map mx-auto max-w-screen-2xl space-y-8 px-4 py-8 sm:px-6">
       {/* Header */}
-      <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-        <div>
+      <div data-landing-parallax="hero" className="page-intro mission-header flex flex-col gap-5 rounded-3xl border border-line lg:flex-row lg:items-center lg:justify-between">
+        <div className="mission-header-art" aria-hidden="true"><Cpu /><Network /></div>
+        <div className="space-y-3 min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <Badge variant="violet" shine>AI Mission Map</Badge>
-            <Badge variant="cyan">{unlockedModuleIds.length}/30 Modules Unlocked</Badge>
-            <Badge variant="emerald">{completedModuleIds.length}/30 Boss Battles Cleared</Badge>
+            <Badge variant="blue" shine>AI Mission Map</Badge>
+            <span className="text-xs font-semibold text-ink-secondary">
+              {unlockedModuleIds.length}/30 Unlocked · {completedModuleIds.length}/30 Cleared
+            </span>
           </div>
-          <h1 className="mt-2 text-3xl font-extrabold tracking-tight text-ink-primary">
-            30-Module Agentic AI & GenAI Roadmap
+          <h1 className="text-2xl font-extrabold tracking-tight text-ink-primary sm:text-4xl">
+            30-Module Agentic AI &amp; GenAI Roadmap
           </h1>
-          <p className="mt-1 text-sm text-ink-secondary">
-            6 Phases • 30 Modules • {totalTargetLabs} Coding Challenges • {COURSE_XP.toLocaleString()} XP.
-            Select any phase to inspect its 5 modules, mission path, and Boss Battles.
+          <p className="max-w-2xl text-sm leading-relaxed text-ink-secondary">
+            Master Agentic AI step by step. Select any phase to inspect its 5 modules, missions, and Boss Battles.
           </p>
+          <div className="flex flex-wrap items-center gap-2 pt-0.5 text-xs font-bold text-ink-primary">
+            <span className="mission-stat-pill">6 Phases</span>
+            <span className="mission-stat-pill">30 Modules</span>
+            <span className="mission-stat-pill">{totalTargetLabs} Coding Labs</span>
+            <span className="mission-stat-pill">{COURSE_XP.toLocaleString()} XP</span>
+          </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex shrink-0 flex-wrap items-center gap-2.5">
           {import.meta.env.DEV && (
             <div className="flex flex-col gap-1">
               <Button size="sm" variant={previewEnabled ? 'primary' : 'secondary'}
@@ -148,22 +168,22 @@ export function RoadmapPage() {
             </div>
           )}
           <Link to={resumeHref}>
-            <Button size="sm" magnetic>
+            <Button variant="ink" size="sm" magnetic>
               <Play className="h-3.5 w-3.5" />
               Resume Mission
             </Button>
           </Link>
 
-          <div className="flex items-center gap-1 rounded-xl border border-line bg-surface-card p-1">
+          <div className="flex items-center gap-1 rounded-full border border-line bg-surface-subtle p-1">
             <button
               type="button"
               disabled={previewEnabled}
               onClick={() => enrollCourse('guided')}
               className={cn(
-                'rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-colors',
+                'rounded-full px-3 py-1.5 text-xs font-semibold transition-colors',
                 progress.progressionMode === 'guided'
-                  ? 'bg-violet-600 text-white'
-                  : 'text-ink-secondary hover:bg-surface-subtle'
+                  ? 'bg-blue-600 text-white shadow-sm'
+                  : 'text-ink-secondary hover:bg-surface-card'
               )}
             >
               Guided Mode
@@ -173,10 +193,10 @@ export function RoadmapPage() {
               disabled={previewEnabled}
               onClick={() => enrollCourse('fast_track')}
               className={cn(
-                'rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-colors',
+                'rounded-full px-3 py-1.5 text-xs font-semibold transition-colors',
                 progress.progressionMode === 'fast_track'
-                  ? 'bg-cyan-600 text-white'
-                  : 'text-ink-secondary hover:bg-surface-subtle'
+                  ? 'bg-violet-600 text-white shadow-sm'
+                  : 'text-ink-secondary hover:bg-surface-card'
               )}
               title="Browse any syllabus; mission access still follows the same prerequisites"
             >
@@ -187,15 +207,15 @@ export function RoadmapPage() {
       </div>
 
       {/* View Switcher + Search Bar */}
-      <div className="flex flex-col gap-3 rounded-2xl border border-line bg-surface-card p-4 md:flex-row md:items-center md:justify-between">
-        <div className="inline-flex rounded-xl border border-line bg-surface-base p-1 w-fit">
+      <div className="flex flex-col gap-3 rounded-3xl border border-line bg-surface-card p-4 shadow-sm md:flex-row md:items-center md:justify-between">
+        <div className="inline-flex flex-wrap rounded-full border border-line bg-surface-subtle p-1 w-fit">
           <button
             type="button"
             onClick={() => setViewMode('journey')}
             className={cn(
-              'inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition-colors',
+              'inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-bold transition-colors',
               viewMode === 'journey'
-                ? 'bg-violet-600 text-white'
+                ? 'bg-blue-600 text-white shadow-sm'
                 : 'text-ink-secondary hover:text-ink-primary'
             )}
           >
@@ -204,11 +224,24 @@ export function RoadmapPage() {
           </button>
           <button
             type="button"
+            onClick={() => setViewMode('odyssey')}
+            className={cn(
+              'inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-bold transition-colors',
+              viewMode === 'odyssey'
+                ? 'bg-blue-600 text-white shadow-sm'
+                : 'text-ink-secondary hover:text-ink-primary'
+            )}
+          >
+            <Compass className="h-3.5 w-3.5" />
+            AI Odyssey Map
+          </button>
+          <button
+            type="button"
             onClick={() => setViewMode('detailed')}
             className={cn(
-              'inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition-colors',
+              'inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-bold transition-colors',
               viewMode === 'detailed'
-                ? 'bg-violet-600 text-white'
+                ? 'bg-blue-600 text-white shadow-sm'
                 : 'text-ink-secondary hover:text-ink-primary'
             )}
           >
@@ -218,7 +251,7 @@ export function RoadmapPage() {
         </div>
 
         <div className="relative w-full md:w-80">
-          <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-ink-muted" />
+          <Search className="pointer-events-none absolute left-3.5 top-2.5 h-4 w-4 text-ink-muted" />
           <input
             type="text"
             value={query}
@@ -235,93 +268,89 @@ export function RoadmapPage() {
         </div>
       </div>
 
+      <div ref={journeyStart} tabIndex={-1} className="!mt-0 scroll-mt-28" />
+      {viewMode === 'odyssey' && (
+        <AIOdysseyMap
+          phases={manifest.phases}
+          progress={progress}
+          previewEnabled={previewEnabled}
+          mode="roadmap"
+        />
+      )}
       {/* LEVEL 1: 3x2 Phase Overview Grid */}
       {viewMode === 'journey' && !activePhase && (
-        <motion.div
-          key="phase-grid-overview"
-          initial={reducedMotion ? false : { opacity: 0, y: 8 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.25 }}
-          className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3"
-        >
+          <div className="mission-grid grid gap-5">
           {manifest.phases.map((phase, pIdx) => {
-            const Icon = PHASE_ICONS[pIdx % PHASE_ICONS.length];
             const phaseXp = phase.modules.reduce((sum, m) => sum + moduleBudget(m.number), 0);
             const phaseLessons = phase.modules.flatMap((m) => getLessonsForModule(m.id));
             const phaseCompleted = phaseLessons.filter((l) =>
               progress.completedLessonIds.includes(l.id)
             ).length;
+            const phaseModulesDone = phase.modules.filter((m) => completedModuleIds.includes(m.id)).length;
             const phaseUnlocked = phase.modules.some((m) => canOpen(m));
             const phaseCleared = phase.modules.every((m) => completedModuleIds.includes(m.id));
             const phaseCurrent = phase.modules.some(
               (m) => m.id === progress.currentModuleId && !completedModuleIds.includes(m.id)
             );
             const phasePct = phaseLessons.length > 0 ? Math.round((phaseCompleted / phaseLessons.length) * 100) : 0;
+            const phaseState = phaseCleared ? 'completed' : phaseCurrent ? 'active' : phaseUnlocked ? 'unlocked' : 'locked';
 
             return (
               <motion.div
                 key={phase.id}
-                whileHover={reducedMotion ? undefined : { y: -4, scale: 1.015 }}
-                transition={{ type: 'spring', stiffness: 300, damping: 24 }}
+                className="mission-phase"
+                initial={revealPhases ? { opacity: 0.35, y: 14, rotateX: 7 } : false}
+                whileInView={revealPhases ? { opacity: 1, y: 0, rotateX: 0 } : undefined}
+                viewport={{ once: true, amount: 0.15 }}
+                transition={{ duration: 0.3, delay: reducedMotion ? 0 : pIdx * 0.028, ease: missionEase }}
               >
                 <Card
                   interaction="tilt"
+                  data-state={phaseState}
                   className={cn(
-                    'flex h-full flex-col justify-between p-6 space-y-5 cursor-pointer transition-all',
+                    'artwork-surface mission-phase-card flex h-full flex-col',
                     phaseCleared
                       ? 'border-emerald-500/40 bg-emerald-500/5'
                       : phaseCurrent
-                        ? 'border-violet-500 shadow-md'
+                        ? 'mission-current'
                         : phaseUnlocked
-                          ? 'border-cyan-500/40'
-                          : 'border-line'
+                          ? 'border-blue-500/35'
+                          : 'border-line opacity-90'
                   )}
                 >
                   <button
                     type="button"
                     onClick={() => openPhaseDetail(phase.id)}
-                    className="flex flex-1 flex-col justify-between space-y-5 text-left focus:outline-none"
+                    className="mission-phase-button flex flex-1 flex-col gap-3.5 rounded-[inherit] px-4 pb-4 text-left sm:px-5 sm:pb-5"
                   >
-                    <div className="space-y-4 w-full">
-                      <div className="flex items-start justify-between gap-3">
-                        <div
-                          className={cn(
-                            'flex h-12 w-12 items-center justify-center rounded-2xl border-2 shadow-sm transition-all',
-                            phaseCleared
-                              ? 'border-emerald-400 bg-emerald-600 text-white'
-                              : phaseCurrent || phaseUnlocked
-                                ? 'border-violet-400 bg-violet-600 text-white'
-                                : 'border-line-strong bg-surface-subtle text-ink-secondary'
-                          )}
-                        >
-                          {phaseCleared ? <CheckCircle2 className="h-5 w-5" /> : <Icon className="h-5 w-5" />}
-                        </div>
-
-                        <div className="flex flex-wrap items-center justify-end gap-1.5">
+                    <span className="mission-cover"><CardArtwork src={phaseCover(phase.number)} /></span>
+                    <div className="w-full space-y-2.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-mono text-[11px] font-bold uppercase tracking-wider text-violet-700 dark:text-violet-300">
+                          Phase {phase.number} · {phase.weeksRange}
+                        </span>
+                        <div className="flex items-center gap-1.5">
                           <Badge variant="violet">{phaseXp} XP</Badge>
                           <Badge
                             shine={phaseCurrent || phaseCleared}
-                            variant={phaseCleared ? 'emerald' : phaseCurrent ? 'violet' : phaseUnlocked ? 'cyan' : 'default'}
+                            variant={phaseCleared ? 'emerald' : phaseCurrent ? 'blue' : phaseUnlocked ? 'cyan' : 'default'}
                           >
                             {phaseCleared ? (
-                              'Completed'
+                              <span className="inline-flex items-center gap-1"><CheckCircle2 className="h-3 w-3" aria-hidden="true" /> Completed</span>
                             ) : phaseCurrent ? (
-                              'Current'
+                              'Active'
                             ) : phaseUnlocked ? (
                               previewEnabled ? 'Preview' : 'Unlocked'
                             ) : (
-                              <span className="inline-flex items-center gap-1">
-                                <Lock className="h-3 w-3" /> Locked
+                              <span className="mission-lock inline-flex items-center gap-1">
+                                <Lock className="h-3 w-3" aria-hidden="true" /> Locked
                               </span>
                             )}
                           </Badge>
                         </div>
                       </div>
 
-                      <div className="space-y-1.5">
-                        <div className="font-mono text-[11px] font-bold uppercase tracking-wider text-violet-600 dark:text-violet-300">
-                          Phase {phase.number} • {phase.weeksRange}
-                        </div>
+                      <div className="space-y-1">
                         <h2 className="text-lg font-extrabold text-ink-primary leading-snug">
                           {phase.title}
                         </h2>
@@ -331,28 +360,28 @@ export function RoadmapPage() {
                       </div>
                     </div>
 
-                    <div className="w-full space-y-3 border-t border-line pt-4">
+                    <div className="mt-auto w-full space-y-2.5 border-t border-line pt-3">
                       <div className="space-y-1.5">
                         <div className="flex items-center justify-between text-xs">
                           <span className="font-semibold text-ink-secondary">
-                            {phaseCompleted}/{phaseLessons.length} Missions
+                            {phaseModulesDone}/{phase.modules.length} Modules · {phaseCompleted}/{phaseLessons.length} Missions
                           </span>
                           <span className="font-mono font-bold text-ink-primary">{phasePct}%</span>
                         </div>
-                        <div className="h-2 w-full overflow-hidden rounded-full bg-surface-subtle">
+                        <div className="mission-progress h-2 w-full overflow-hidden rounded-full">
                           <div
                             className={cn(
-                              'h-full rounded-full transition-all duration-500',
+                              'h-full rounded-full motion-safe:transition-[width] motion-safe:duration-[350ms]',
                               phaseCleared
                                 ? 'bg-emerald-500'
-                                : 'bg-gradient-to-r from-violet-600 to-cyan-500'
+                                : 'bg-gradient-to-r from-violet-600 to-blue-500'
                             )}
                             style={{ width: `${phasePct}%` }}
                           />
                         </div>
                       </div>
 
-                      <div className="flex items-center justify-between text-xs font-bold text-violet-600 dark:text-violet-300">
+                      <div className="flex items-center justify-between text-xs font-bold text-violet-700 dark:text-violet-300">
                         <span>{phase.modules.length} Modules</span>
                         <span className="inline-flex items-center gap-1">
                           Open Phase {phase.number} <ArrowRight className="h-3.5 w-3.5" />
@@ -364,7 +393,7 @@ export function RoadmapPage() {
               </motion.div>
             );
           })}
-        </motion.div>
+        </div>
       )}
 
       {/* LEVEL 2: Dedicated Phase Detail View */}
@@ -382,9 +411,9 @@ export function RoadmapPage() {
         return (
           <motion.div
             key={activePhase.id}
-            initial={reducedMotion ? false : { opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.25 }}
+            initial={reducedMotion ? false : { opacity: 0.4, y: 12, rotateX: 3 }}
+            animate={{ opacity: 1, y: 0, rotateX: 0 }}
+            transition={{ duration: 0.32, ease: missionEase }}
             className="space-y-6"
           >
             {/* Navigation Bar: Back to All Phases + Previous/Next Phase */}
@@ -517,7 +546,7 @@ export function RoadmapPage() {
                     key={mod.id}
                     initial={reducedMotion ? false : { opacity: 0, x: -8 }}
                     animate={{ opacity: 1, x: 0 }}
-                    transition={{ duration: 0.24, delay: reducedMotion ? 0 : mIdx * 0.04 }}
+                    transition={{ duration: 0.28, delay: reducedMotion ? 0 : mIdx * 0.038, ease: missionEase }}
                     className="relative"
                   >
                     {!isLast && (
@@ -783,7 +812,7 @@ export function RoadmapPage() {
                                       <div className="grid gap-2">
                                         {chap.lessons.map((les) => {
                                           const isDone = progress.completedLessonIds.includes(les.id);
-                                          const stagesDone = progress.stageProgressMap[les.id]?.length ?? 0;
+                                          const stagesDone = getCompletedStages(progress, les.id).length;
                                           return (
                                             <Link
                                               key={les.id}
@@ -805,7 +834,7 @@ export function RoadmapPage() {
                                                       <Clock className="h-3 w-3" />
                                                       {les.estimatedMinutes} mins
                                                     </span>
-                                                    <span>Mission Loop: {stagesDone}/8</span>
+                                                    <span>Mission Loop: {stagesDone}/{LEARNING_STAGES_META.length}</span>
                                                   </div>
                                                 </div>
                                               </div>
@@ -830,6 +859,17 @@ export function RoadmapPage() {
               </section>
             );
           })}
+        </div>
+      )}
+      {activePhase?.id === 'phase-6' && (
+        <section className="graduation-panel space-y-3" aria-labelledby="phase-career-prep">
+          <h2 id="phase-career-prep" className="text-lg font-extrabold">Career preparation checklist</h2>
+          <CareerPreparation />
+        </section>
+      )}
+      {(!activePhase || activePhase.id === 'phase-6') && (
+        <div className="mission-certificate-wrap">
+          <CourseCertificateSection compact />
         </div>
       )}
     </div>

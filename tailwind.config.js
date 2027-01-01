@@ -1,3 +1,12 @@
+import colors from 'tailwindcss/colors';
+
+function warmInDarkMode(palette) {
+  return Object.fromEntries(Object.entries(palette).map(([shade, hex]) => {
+    const rgb = hex.slice(1).match(/../g).map(channel => parseInt(channel, 16)).join(' ');
+    return [shade, `rgb(var(--warm-${shade}, ${rgb}) / <alpha-value>)`];
+  }));
+}
+
 /** @type {import('tailwindcss').Config} */
 export default {
   darkMode: 'class',
@@ -24,8 +33,12 @@ export default {
           DEFAULT: 'rgb(var(--border-default) / <alpha-value>)',
           strong: 'rgb(var(--border-strong) / <alpha-value>)',
         },
-        indigo: { 500: 'rgb(var(--accent-indigo) / <alpha-value>)' },
+        blue: warmInDarkMode(colors.blue),
+        cyan: warmInDarkMode(colors.cyan),
+        purple: warmInDarkMode(colors.purple),
+        indigo: { ...warmInDarkMode(colors.indigo), 500: 'rgb(var(--accent-indigo) / <alpha-value>)' },
         violet: {
+          ...warmInDarkMode(colors.violet),
           400: 'rgb(var(--accent-soft) / <alpha-value>)',
           600: 'rgb(var(--accent-violet) / <alpha-value>)',
         },

@@ -1,7 +1,19 @@
 <!doctype html>
-<html lang="en" class="dark">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
+    <meta name="color-scheme" content="light" />
+    <script>
+      // Apply the saved theme before the browser paints. No preference means light.
+      let theme = 'light';
+      try {
+        if (localStorage.getItem('cp_ai_theme') === 'dark') theme = 'dark';
+      } catch {
+        // Storage may be unavailable in this browser context.
+      }
+      document.documentElement.classList.toggle('dark', theme === 'dark');
+      document.querySelector('meta[name="color-scheme"]').content = theme;
+    </script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>CareerPluse — Master Program in Agentic AI & Generative AI</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />

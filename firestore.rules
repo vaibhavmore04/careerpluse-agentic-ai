@@ -391,13 +391,7 @@ service cloud.firestore {
           && (!('activityDays' in request.resource.data) || isValidList(request.resource.data.activityDays, 28))
           && (!('activityBuckets' in request.resource.data) || isValidList(request.resource.data.activityBuckets, 2881))
           && (!('certificate' in request.resource.data) || (
-            request.resource.data.certificate is map
-            && request.resource.data.certificate.uid == uid
-            && request.resource.data.certificate.courseId == courseId
-            && request.resource.data.certificate.verifiedByFirebase == false
-            && request.resource.data.certificate.modulesCompleted == 30
-            && request.resource.data.certificate.xpEarned == 1000
-            && request.resource.data.xpTotal == 1000
+            resource != null && resource.data.get('certificate', null) == request.resource.data.certificate
           ));
       }
 
@@ -466,9 +460,13 @@ service cloud.firestore {
     // ===============================================================
 
     match /certificates/{certId} {
+      allow get: if isAdmin() || isDocOwner();
+      allow list, write: if false;
+    }
+
+    match /certificate_verifications/{certId} {
       allow get: if true;
-      allow list: if isAdmin() || isDocOwner();
-      allow write: if false;
+      allow list, write: if false;
     }
 
     match /leaderboard_public/{uid} {

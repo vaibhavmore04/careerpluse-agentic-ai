@@ -7,8 +7,8 @@ import {
   AVAILABLE_LABS,
   AVAILABLE_QUIZZES,
   AVAILABLE_ANSWER_KEYS,
-  AVAILABLE_VIDEO_PACKAGES,
 } from '@content/modules/available';
+import { LessonSchema } from '@content/schemas/curriculum';
 import type {
   CourseManifest,
   LabDefinition,
@@ -16,7 +16,6 @@ import type {
   ManifestModule,
   QuizAnswerKey,
   QuizDefinition,
-  VideoProductionPackage,
 } from '@content/schemas/curriculum';
 import { firebaseCloudConfigured, getFirebaseBridge, probeFirebaseEmulator } from '@/adapters/firebaseAdapter';
 
@@ -59,10 +58,6 @@ export function getQuizById(quizId: string): QuizDefinition | undefined {
 
 export function getLocalAnswerKey(quizId: string): QuizAnswerKey | undefined {
   return FINAL_ANSWER_KEYS[quizId] ?? AVAILABLE_ANSWER_KEYS[quizId];
-}
-
-export function getVideoPackageById(packageId: string): VideoProductionPackage | undefined {
-  return AVAILABLE_VIDEO_PACKAGES[packageId];
 }
 
 export function getMediaCatalog(): CourseMediaCatalog {
@@ -116,7 +111,7 @@ export async function fetchLessonsForModule(moduleId: string): Promise<{
       const snap = await getDocs(q);
       if (!snap.empty) {
         return {
-          data: snap.docs.map((d) => d.data() as Lesson),
+          data: snap.docs.map((d) => LessonSchema.parse(d.data())),
           source: 'firestore',
         };
       }
@@ -166,21 +161,6 @@ export async function fetchQuizById(quizId: string): Promise<{
     }
   }
   return { data: getQuizById(quizId), source: 'local_fallback' };
-}
-
-export async function fetchVideoPackageById(packageId: string): Promise<VideoProductionPackage | undefined> {
-  if (await shouldUseFirestoreRuntime()) {
-    try {
-      const { firestore } = getFirebaseBridge();
-      const snap = await getDoc(doc(firestore, `video_packages/${packageId}`));
-      if (snap.exists()) {
-        return snap.data() as VideoProductionPackage;
-      }
-    } catch {
-      // Fallback
-    }
-  }
-  return getVideoPackageById(packageId);
 }
 
 export async function fetchMediaCatalog(): Promise<CourseMediaCatalog> {

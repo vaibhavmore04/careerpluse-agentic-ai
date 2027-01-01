@@ -1,9 +1,9 @@
 import { getLessonPrediction } from './lessonPredictions';
 import { activityDateKey, resolveActivityTimeZone, shiftActivityDate } from './activityDate';
-import type { LearningStageKey, QuizAnswerKey, QuizDefinition } from '../schemas/curriculum';
+import { LEARNING_STAGES_META, stageActivities, type StageCompletionKey, type QuizAnswerKey, type QuizDefinition } from '../schemas/curriculum';
 import { AVAILABLE_LABS, AVAILABLE_LESSONS, AVAILABLE_QUIZZES } from './available';
 import {
-  activityXP, canTakeFinal, getCompletedLessons, getCourseProgress, getSkillProgress, isModuleUnlocked, PASS_MARK,
+  activityXP, canTakeFinal, getCompletedLessons, getCourseProgress, getSkillProgress, hasLessonActivity, isModuleUnlocked, PASS_MARK,
   type CourseEvidence,
 } from './courseProgress';
 
@@ -141,7 +141,7 @@ function recordActivity(
   evidence: CourseEvidence,
   type: 'stage' | 'lab' | 'quiz',
   title: string,
-  activityId: string,
+  activityIds: readonly string[],
   verifiedByFirebase: boolean,
   preview: boolean,
   passed?: boolean,
@@ -158,7 +158,7 @@ function recordActivity(
   const streakDays = previousDate && previousDate >= today ? Math.max(1, previousDays) : previousDate === yesterday ? previousDays + 1 : 1;
   const nextEvidence = { ...current, ...evidence };
   const summary = getCourseProgress(nextEvidence);
-  const xpAwarded = Math.min(activityXP(activityId), summary.xp - getCourseProgress(current).xp);
+  const xpAwarded = Math.min(activityIds.reduce((sum, id) => sum + activityXP(id), 0), summary.xp - getCourseProgress(current).xp);
   const completedLessonIds = getCompletedLessons(nextEvidence);
   const previousCompletions = getCompletedLessons(current);
   const newCompletions = completedLessonIds.filter((id) => !previousCompletions.includes(id));
@@ -196,33 +196,39 @@ function recordActivity(
 }
 
 export function markStage(
-  current: ActivityProgress, lessonId: string, moduleId: string, key: LearningStageKey,
+  current: ActivityProgress, lessonId: string, moduleId: string, key: StageCompletionKey,
   applySubmitted: boolean, verified: boolean, predictionChoice?: number, preview = false,
 ) {
   const lesson = requireLesson(current, lessonId, preview);
   if (lesson.moduleId !== moduleId) throw new Error('This lesson does not belong to the selected module.');
-  const previous = current.stageProgressMap?.[lessonId] ?? [];
-  if (previous.includes(key) && (key !== 'apply' || current.appliedLessonIds?.includes(lessonId))) {
-    return { xpAwarded: 0, next: {} };
-  }
+  const missing = stageActivities(key).filter(activity => !hasLessonActivity(current, lessonId, activity));
+  if (!missing.length) return { xpAwarded: 0, next: {} };
+
   const prediction = getLessonPrediction(lessonId);
-  if (key === 'watch' && prediction && predictionChoice !== prediction.correctIndex) {
-    throw new Error('Complete the interactive prediction correctly before moving on.');
+  if (missing.includes('watch') && prediction && predictionChoice !== prediction.correctIndex) {
+    throw new Error('Complete the interactive prediction correctly before finishing Explore.');
   }
-  if (key === 'build' && Object.values(AVAILABLE_LABS).some((item) => item.lessonId === lessonId && !current.passedLabIds?.includes(item.id))) {
-    throw new Error('Pass the Python lab before completing Build.');
+  if (missing.includes('build') && Object.values(AVAILABLE_LABS).some(item => item.lessonId === lessonId && !current.passedLabIds?.includes(item.id))) {
+    throw new Error('Pass the Python lab before finishing Practice.');
   }
-  if (key === 'evaluate' && Object.values(AVAILABLE_QUIZZES).some((item) => item.lessonId === lessonId && !current.passedQuizIds?.includes(item.id))) {
-    throw new Error('Pass the knowledge check before completing Evaluate.');
+  if (missing.includes('evaluate') && Object.values(AVAILABLE_QUIZZES).some(item => item.lessonId === lessonId && !current.passedQuizIds?.includes(item.id))) {
+    throw new Error('Pass the knowledge check before finishing Challenge.');
   }
-  if (key === 'apply' && !applySubmitted) throw new Error('Submit your Apply response before completing this stage.');
+  if (missing.includes('apply') && !applySubmitted) {
+    throw new Error('Submit your scenario response before finishing Practice.');
+  }
+
+  const previous = current.stageProgressMap?.[lessonId] ?? [];
   const evidence: CourseEvidence = {
-    stageProgressMap: { ...current.stageProgressMap, [lessonId]: [...new Set([...previous, key])] },
+    stageProgressMap: { ...current.stageProgressMap, [lessonId]: [...new Set([...previous, ...missing])] },
   };
-  if (key === 'apply') evidence.appliedLessonIds = [...(current.appliedLessonIds ?? []), lessonId];
-  const result = recordActivity(current, evidence, 'stage', `${lesson.title}: ${key} complete`, `${lessonId}:${key}`, verified, preview);
+  if (missing.includes('apply')) evidence.appliedLessonIds = [...(current.appliedLessonIds ?? []), lessonId];
+  const label = LEARNING_STAGES_META.find(stage => stage.key === key)?.label ?? key;
+  const result = recordActivity(current, evidence, 'stage', `${lesson.title}: ${label} complete`,
+    missing.map(activity => `${lessonId}:${activity}`), verified, preview);
   return { ...result, next: { ...result.next, currentModuleId: moduleId, currentLessonId: lessonId } };
 }
+
 
 export function gradeQuiz(quiz: QuizDefinition, key: QuizAnswerKey, answers: Record<string, number>) {
   const feedback = Object.fromEntries(quiz.questions.map(({ id }) => [id, {
@@ -250,7 +256,7 @@ export function recordQuiz(
   }
   const firstPass = grade.passed && !current.passedQuizIds?.includes(quiz.id);
   const evidence = firstPass ? { passedQuizIds: [...(current.passedQuizIds ?? []), quiz.id] } : {};
-  const { next, xpAwarded } = recordActivity(current, evidence, 'quiz', `${quiz.title}: ${grade.score}% (${grade.passed ? 'Passed' : 'Retry'})`, quiz.id, verified, preview, grade.passed);
+  const { next, xpAwarded } = recordActivity(current, evidence, 'quiz', `${quiz.title}: ${grade.score}% (${grade.passed ? 'Passed' : 'Retry'})`, [quiz.id], verified, preview, grade.passed);
   return { result: { ...grade, xpAwarded }, next: { ...next, weakSkillTags: grade.weakTags } };
 }
 
@@ -267,6 +273,6 @@ export function recordLab(current: ActivityProgress, lessonId: string, labId: st
   }
   const evidence = alreadyPassed ? {} : { passedLabIds: [...(current.passedLabIds ?? []), labId] };
   const { next, xpAwarded } = recordActivity(current, evidence,
-    'lab', `Practice lab passed: ${lab.title}`, lab.id, false, preview);
+    'lab', `Practice lab passed: ${lab.title}`, [lab.id], false, preview);
   return { result: { passed, xpAwarded }, next };
 }

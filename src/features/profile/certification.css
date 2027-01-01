@@ -1,0 +1,96 @@
+.credential-panel, .graduation-panel {
+  border: 1px solid color-mix(in srgb, #aa7d39 35%, rgb(var(--border-default)));
+  background: radial-gradient(ellipse at 100% 0%, rgb(171 117 38 / .13), transparent 62%), rgb(var(--bg-card));
+}
+.graduation-panel { border-radius: 1.5rem; padding: clamp(1rem, 4vw, 2.5rem); }
+.credential-preview { display: grid; justify-items: center; gap: .65rem; min-width: 0; }
+.credential-paper {
+  width: 100%;
+  position: relative;
+  border: 3px double #a67a38;
+  border-radius: .75rem;
+  padding: clamp(.8rem, 3vw, 1.6rem);
+  background: radial-gradient(ellipse at 50% 2%, #efe0c2, #fbf6eb 70%);
+  color: #292219;
+  text-align: center;
+  box-shadow: 0 14px 32px -18px #62461d80;
+}
+.credential-paper > img { width: 4rem; height: auto; margin: 0 auto .5rem; border-radius: .25rem; }
+.credential-title { font: bold clamp(1.25rem, 3vw, 2rem)/1.15 Georgia, serif; margin-block: .4rem; }
+.credential-name { margin: .65rem 0 .3rem; color: #6c461d; font: bold clamp(1.1rem, 3vw, 1.65rem)/1.2 Georgia, serif; overflow-wrap: anywhere; }
+.credential-sample { color: #754225; font-size: .62rem; letter-spacing: .08em; }
+.credential-seal { display: inline-flex; align-items: center; gap: .35rem; margin-top: .75rem; padding: .25rem .55rem; border: 3px double #ac7d37; border-radius: 999px; color: #6c461d; font-size: .75rem; font-weight: 800; }
+.credential-preview-details { margin-top: .7rem; padding-top: .65rem; border-top: 1px solid #b8955d75; }
+.credential-preview-details > * + * { margin-top: .6rem; }
+.credential-stats { display: flex; flex-wrap: wrap; gap: .45rem; }
+.credential-stats > div { flex: 1 1 4rem; padding: .4rem; border: 1px solid #af824a52; border-radius: .5rem; }
+.credential-stats dt { font-size: .68rem; }
+.credential-stats dd { font-size: 1rem; font-weight: 800; }
+.credential-qr { display: block; background: white; }
+.graduation-careers { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); gap: .65rem; }
+.graduation-careers li { padding: .7rem; border: 1px solid rgb(var(--border-default)); border-radius: .7rem; background: rgb(var(--bg-elevated)); }
+@media (prefers-reduced-motion: no-preference) {
+  .graduation-careers li, .credential-paper { transition: transform 180ms ease, box-shadow 180ms ease; }
+  .graduation-careers li:hover { transform: translateY(-2px); }
+  .credential-paper:hover { transform: perspective(900px) rotateX(1deg) translateY(-2px); }
+  .credential-preview-details:not([hidden]) { animation: credential-reveal 200ms ease-out both; }
+}
+@keyframes credential-reveal { from { opacity: 0; translate: 0 5px; } to { opacity: 1; translate: 0 0; } }
+
+.credential-paper-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .75rem; }
+.graduation-certificate { position: relative; width: 100%; max-width: 28rem; margin-inline: auto; }
+.landing-graduation .graduation-certificate::before {
+  position: absolute;
+  inset: 12% -2% -2%;
+  content: '';
+  pointer-events: none;
+  border: 1px solid #aa7d3955;
+  border-radius: .75rem;
+  background: linear-gradient(150deg, transparent, #aa7d3926);
+  transform: rotate(-1.7deg);
+}
+.landing-graduation .graduation-careers li {
+  border: 0;
+  border-block-start: 1px solid rgb(var(--border-default));
+  border-radius: 0;
+  background: transparent;
+  padding-inline: 0;
+}
+.credential-portrait {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  aspect-ratio: 4 / 5;
+  border: 5px double #a67a38;
+  border-radius: .45rem;
+  box-shadow: inset 0 0 0 4px #f5e6ca, 0 12px 35px -17px #b98430a6;
+}
+.credential-portrait .credential-preview-details { margin-top: 1rem; }
+.credential-portrait .credential-paper-footer { justify-content: space-between; text-align: start; }
+.credential-portrait .credential-qr { background: transparent; text-align: center; }
+.credential-portrait .credential-qr svg { display: block; margin-inline: auto; width: clamp(3.75rem, 10vw, 5.5rem); height: auto; }
+.credential-portrait .credential-qr small { display: block; margin-top: .25rem; font-size: .63rem; }
+.credential-signatures { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; padding-top: 1rem; font-size: .68rem; }
+.credential-signatures span { border-top: 1px solid #98713c; padding-top: .25rem; }
+.credential-enlarge { position: absolute; inset: 0; border-radius: .45rem; cursor: zoom-in; }
+.credential-dialog {
+  position: fixed;
+  inset: 0;
+  width: min(37rem, calc(100% - 1.5rem));
+  max-height: calc(100dvh - 1.5rem);
+  margin: auto;
+  padding: .75rem;
+  overflow: auto;
+  border-radius: .8rem;
+  color: rgb(var(--text-primary));
+  background: rgb(var(--bg-card));
+}
+.credential-dialog > button { margin: 0 0 .65rem auto; }
+.credential-dialog::backdrop { background: rgb(15 11 8 / .78); }
+@media (prefers-reduced-motion: no-preference) {
+  .graduation-certificate:hover > .credential-portrait {
+    transform: perspective(850px) rotateX(1.5deg) rotateY(-1.5deg) translateY(-3px);
+    box-shadow: inset 0 0 0 4px #f5e6ca, 0 15px 46px -14px #c28f42a8;
+  }
+  .credential-dialog[open] { animation: credential-reveal 200ms ease-out both; }
+}

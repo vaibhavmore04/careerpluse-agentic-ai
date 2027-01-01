@@ -123,34 +123,40 @@ for (const [number, moduleUnits] of Object.entries(units)) {
       commonMistakes: [{ mistake: unit.questions[4][0], fix: unit.questions[4][3] }],
       interviewQuestions: [{ question: unit.questions[3][0], answer: unit.questions[3][3] }],
       stages: {
-        discover: [{ id: 'scenario', type: 'text', markdown: unit.scenario }],
-        watch: [{
-          id: 'flow', type: 'diagram', engine: 'interactive_flow', title: unit.title + ' walkthrough',
-          caption: 'Select each step to inspect its role in the workflow.',
-          nodes: unit.flow.map(([label, detail], step) => ({
-            id: String(step), label, detail, role: ['Input', 'Operation', 'Outcome'][step], x: step * 180, y: 0,
-          })),
-          edges: [{ id: 'first', source: '0', target: '1' }, { id: 'second', source: '1', target: '2' }],
-        }],
-        understand: [{ id: 'study', type: 'text', title: unit.title,
-          markdown: unit.theory + (sourceLinks[suffix] ? '\n\nFurther reading: ' + sourceLinks[suffix] + '.' : ''),
-        }],
-        experiment: [{
-          id: 'experiment', type: 'interactive_simulation', title: 'Compare workflow decisions',
-          simulationKind: 'decision_explorer', instructions: unit.scenario, isIllustrativeSimulation: true,
-          decisions: (unit.demo ?? unit.questions.slice(1, 4)).map(([prompt, options, correctIndex, explanation]) => ({
-            prompt, options, correctIndex, explanation,
-          })),
-        }],
-        build: [{ id: 'build', type: 'coding_exercise', title: 'Browser Python lab', labId, summary: unit.task, assessmentType: 'formative_practice' }],
-        evaluate: [{ id: 'quiz', type: 'quiz', title: 'Knowledge check', quizId, passThreshold: 70, assessmentType: 'practice_quiz' }],
-        apply: [{
-          id: 'apply', type: 'project_task', title: 'Apply the workflow',
-          scenario: unit.scenario, requirements: [unit.task, 'Explain one limitation of the simplified lab.'],
-          deliverablePrompt: 'Describe the approach you would use, an edge case, and the expected output of a test for that edge case.',
-          checklist, referenceSolution: unit.theory, alternativeApproaches: [unit.questions[3][3]],
-        }],
-        reflect: [
+        learn: [
+          { id: 'scenario', type: 'text', markdown: unit.scenario },
+          { id: 'study', type: 'text', title: unit.title,
+            markdown: unit.theory + (sourceLinks[suffix] ? '\n\nFurther reading: ' + sourceLinks[suffix] + '.' : ''),
+          },
+        ],
+        explore: [
+          {
+            id: 'flow', type: 'diagram', engine: 'interactive_flow', title: unit.title + ' walkthrough',
+            caption: 'Select each step to inspect its role in the workflow.',
+            nodes: unit.flow.map(([label, detail], step) => ({
+              id: String(step), label, detail, role: ['Input', 'Operation', 'Outcome'][step], x: step * 180, y: 0,
+            })),
+            edges: [{ id: 'first', source: '0', target: '1' }, { id: 'second', source: '1', target: '2' }],
+          },
+          {
+            id: 'experiment', type: 'interactive_simulation', title: 'Compare workflow decisions',
+            simulationKind: 'decision_explorer', instructions: unit.scenario, isIllustrativeSimulation: true,
+            decisions: (unit.demo ?? unit.questions.slice(1, 4)).map(([prompt, options, correctIndex, explanation]) => ({
+              prompt, options, correctIndex, explanation,
+            })),
+          },
+        ],
+        practice: [
+          { id: 'build', type: 'coding_exercise', title: 'Browser Python lab', labId, summary: unit.task, assessmentType: 'formative_practice' },
+          {
+            id: 'apply', type: 'project_task', title: 'Apply the workflow',
+            scenario: unit.scenario, requirements: [unit.task, 'Explain one limitation of the simplified lab.'],
+            deliverablePrompt: 'Describe the approach you would use, an edge case, and the expected output of a test for that edge case.',
+            checklist, referenceSolution: unit.theory, alternativeApproaches: [unit.questions[3][3]],
+          },
+        ],
+        challenge: [{ id: 'quiz', type: 'quiz', title: 'Knowledge check', quizId, passThreshold: 70, assessmentType: 'practice_quiz' }],
+        review: [
           { id: 'cards', type: 'flashcard', cards: unit.questions.slice(3).map(([front, , , back], card) => ({
             id: id + '-review-' + card, front, back, skillTag: unit.skill,
           })) },

@@ -4,7 +4,6 @@ import {
   LabSchema,
   QuizSchema,
   QuizAnswerKeySchema,
-  VideoProductionPackageSchema,
 } from '../schemas/curriculum';
 import { COURSE_MANIFEST } from '../manifest/courseManifest';
 import { activityXP, categoryBudgets, COURSE_XP, moduleBudget } from '../modules/courseProgress';
@@ -14,7 +13,6 @@ import {
   AVAILABLE_LABS,
   AVAILABLE_QUIZZES,
   AVAILABLE_ANSWER_KEYS,
-  AVAILABLE_VIDEO_PACKAGES,
 } from '../modules/available';
 
 function validateAll(): void {
@@ -25,17 +23,19 @@ function validateAll(): void {
     throw new Error(`Expected 30 modules in manifest, found ${moduleCount}`);
   }
 
-  for (const pkg of Object.values(AVAILABLE_VIDEO_PACKAGES)) {
-    VideoProductionPackageSchema.parse(pkg);
+  const manifestLessons = COURSE_MANIFEST.phases.flatMap(phase => phase.modules.flatMap(module =>
+    module.chapters.flatMap(chapter => chapter.lessons.map(lesson => `${module.id}:${lesson.id}`))));
+  const runtimeLessons = new Set(AVAILABLE_LESSONS.map(lesson => `${lesson.moduleId}:${lesson.id}`));
+  if (manifestLessons.length !== 93 || runtimeLessons.size !== 93 || AVAILABLE_LESSONS.length !== 93
+    || !manifestLessons.every(id => runtimeLessons.has(id))) {
+    throw new Error('Expected 93 unique published lessons matching the manifest');
   }
 
   for (const lesson of AVAILABLE_LESSONS) {
     LessonSchema.parse(lesson);
-    for (const block of lesson.stages.watch) {
-      if (block.type === 'video' && block.productionPackageId) {
-        if (!AVAILABLE_VIDEO_PACKAGES[block.productionPackageId]) {
-          throw new Error(`Missing video production package ${block.productionPackageId}`);
-        }
+    for (const blocks of Object.values(lesson.stages)) {
+      if (new Set(blocks.map(block => block.id)).size !== blocks.length) {
+        throw new Error('Duplicate content block in a grouped stage: ' + lesson.id);
       }
     }
   }
@@ -77,7 +77,7 @@ function validateAll(): void {
   if (totalXP !== COURSE_XP) throw new Error(`Expected ${COURSE_XP} course XP, found ${totalXP}`);
 
   console.log(
-    `Validated: 6 phases, ${moduleCount} modules, ${totalXP} XP, ${AVAILABLE_LESSONS.length} published lessons, ${Object.keys(AVAILABLE_LABS).length} labs, ${Object.keys(AVAILABLE_QUIZZES).length} quizzes, ${Object.keys(FINAL_QUIZZES).length} finals, ${Object.keys(AVAILABLE_VIDEO_PACKAGES).length} video production packages.`
+    `Validated: 6 phases, ${moduleCount} modules, ${totalXP} XP, ${AVAILABLE_LESSONS.length} published lessons, ${Object.keys(AVAILABLE_LABS).length} labs, ${Object.keys(AVAILABLE_QUIZZES).length} quizzes, ${Object.keys(FINAL_QUIZZES).length} finals.`
   );
 }
 

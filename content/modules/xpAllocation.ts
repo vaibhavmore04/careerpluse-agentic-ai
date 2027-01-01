@@ -1,5 +1,7 @@
+import { BOSS_XP_WEIGHT, LEARNING_STAGES_META } from '../schemas/curriculum';
+
 const moduleBudgets = [20, 25, 30, 35, 40, 50];
-const categoryWeights = [10, 20, 30, 20, 20];
+const categoryWeights = [...LEARNING_STAGES_META.filter(stage => stage.xpWeight > 0).map(stage => stage.xpWeight), BOSS_XP_WEIGHT];
 
 export function moduleBudget(number: number) {
   return moduleBudgets[Math.floor((number - 1) / 5)] ?? 0;

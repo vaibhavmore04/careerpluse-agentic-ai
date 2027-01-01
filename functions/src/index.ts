@@ -72,6 +72,20 @@ export const askLessonTutor = onCall((request) =>
   )
 );
 
+function certificatePolicy() {
+  const emulator = process.env.FUNCTIONS_EMULATOR === 'true';
+  if (!emulator && process.env.CERTIFICATE_ISSUANCE_ENABLED !== 'true') return undefined;
+  const configured = process.env.CERTIFICATE_VERIFICATION_BASE_URL || (emulator ? 'http://localhost:5173/verify' : '');
+  try {
+    const url = new URL(configured);
+    if (url.username || url.password || url.search || url.hash || url.href.length > 170) return undefined;
+    if (url.protocol === 'https:' || (emulator && url.protocol === 'http:')) return { verificationBase: url.href, mode: emulator ? 'emulator' as const : 'official' as const };
+  } catch {
+    return undefined;
+  }
+  return undefined;
+}
+
 export const issueCourseCertificate = onCall((request) =>
-  wrap(() => handleIssueCourseCertificate(request.auth?.uid ?? null, request.data, firestoreStore))
+  wrap(() => handleIssueCourseCertificate(request.auth?.uid ?? null, request.data, firestoreStore, certificatePolicy()))
 );

@@ -131,31 +131,37 @@ export const MOD_02_LESSONS: Lesson[] = units.map((unit, index) => {
     commonMistakes: [{ mistake: unit.mistake, fix: unit.fix }],
     interviewQuestions: [{ question: unit.questions[3][0], answer: unit.questions[3][3] }],
     stages: {
-      discover: [{ id: 'scenario', type: 'text', markdown: unit.example }],
-      watch: [{
-        id: 'reading', type: 'external_reference', items: [{
-          title: ['Data Structures', 'Coroutines and Tasks', 'JSON encoder and decoder'][index],
-          org: 'Python Software Foundation',
-          url: ['https://docs.python.org/3/tutorial/datastructures.html', 'https://docs.python.org/3/library/asyncio-task.html', 'https://docs.python.org/3/library/json.html'][index],
-          note: 'Official Python reading and examples for this lesson.',
-        }],
-      }],
-      understand: [{ id: 'study', type: 'text', title: unit.concept, markdown: unit.study }],
-      experiment: [{
-        id: 'predict', type: 'text', title: 'Predict before running',
-        markdown: `Read the three fixtures in the Build stage and write down what each should return. Change one input after the tests pass. Explain what changed and why.\n\nWatch for this mistake: ${unit.mistake}`,
-      }],
-      build: [{ id: 'build', type: 'coding_exercise', labId, title: 'Practice lab', summary: unit.task, assessmentType: 'formative_practice' }],
-      evaluate: [{ id: 'quiz', type: 'quiz', quizId, title: 'Knowledge check', passThreshold: 70, assessmentType: 'practice_quiz' }],
-      apply: [{
-        id: 'apply', type: 'project_task', title: 'Design a support-ticket pipeline',
-        scenario: unit.example, requirements: [unit.task],
-        deliverablePrompt: 'Describe your input, the operation, and one example of invalid input with its expected result.',
-        checklist: ['Input and expected output are explicit', 'An edge case is handled', 'The design can be tested without a paid service'],
-        referenceSolution: `${unit.definition} ${unit.fix}`,
-        alternativeApproaches: ['Add a separate validation function and test it independently.'],
-      }],
-      reflect: [
+      learn: [
+        { id: 'scenario', type: 'text', markdown: unit.example },
+        { id: 'study', type: 'text', title: unit.concept, markdown: unit.study },
+      ],
+      explore: [
+        {
+          id: 'reading', type: 'external_reference', items: [{
+            title: ['Data Structures', 'Coroutines and Tasks', 'JSON encoder and decoder'][index],
+            org: 'Python Software Foundation',
+            url: ['https://docs.python.org/3/tutorial/datastructures.html', 'https://docs.python.org/3/library/asyncio-task.html', 'https://docs.python.org/3/library/json.html'][index],
+            note: 'Official Python reading and examples for this lesson.',
+          }],
+        },
+        {
+          id: 'predict', type: 'text', title: 'Predict before running',
+          markdown: `Read the three fixtures in the Practice lab and write down what each should return. Change one input after the tests pass. Explain what changed and why.\n\nWatch for this mistake: ${unit.mistake}`,
+        },
+      ],
+      practice: [
+        { id: 'build', type: 'coding_exercise', labId, title: 'Practice lab', summary: unit.task, assessmentType: 'formative_practice' },
+        {
+          id: 'apply', type: 'project_task', title: 'Design a support-ticket pipeline',
+          scenario: unit.example, requirements: [unit.task],
+          deliverablePrompt: 'Describe your input, the operation, and one example of invalid input with its expected result.',
+          checklist: ['Input and expected output are explicit', 'An edge case is handled', 'The design can be tested without a paid service'],
+          referenceSolution: `${unit.definition} ${unit.fix}`,
+          alternativeApproaches: ['Add a separate validation function and test it independently.'],
+        },
+      ],
+      challenge: [{ id: 'quiz', type: 'quiz', quizId, title: 'Knowledge check', passThreshold: 70, assessmentType: 'practice_quiz' }],
+      review: [
         { id: 'cards', type: 'flashcard', cards: [{ id: `${id}-concept`, front: unit.concept, back: unit.definition, skillTag: unit.skill }] },
         { id: 'notes', type: 'downloadable_resource', title: 'Study notes', description: 'Download objectives, takeaways, glossary and review questions.', format: 'pdf', downloadKey: id },
       ],

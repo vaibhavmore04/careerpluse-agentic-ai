@@ -1,10 +1,8 @@
 import { useMemo } from 'react';
-import { Link } from 'react-router-dom';
 import { CheckCircle2, Code2, Compass, HelpCircle, Sparkles, Target } from 'lucide-react';
-import { summarizeActivityDays, type ActivityProgress, type ActivityEvent } from '@content/modules/progressActions';
-import { useActivityDate } from '@/hooks/useActivityDate';
+import { useActivitySummary, type ActivityInputs, type ActivitySummary } from '@/hooks/useActivitySummary';
 import { AVAILABLE_LESSONS } from '@content/modules/available';
-import { Badge, Button, Card, cn } from '@/components/ui/Primitives';
+import { Badge, ButtonLink, Card, cn } from '@/components/ui/Primitives';
 
 export function DailyChallenges({
   activityHistory,
@@ -14,18 +12,14 @@ export function DailyChallenges({
   unlockedModuleIds,
   completedLessonIds,
   resumeHref,
-}: {
-  activityHistory: ActivityEvent[];
-  activityDays?: ActivityProgress['activityDays'];
-  activityBuckets?: ActivityProgress['activityBuckets'];
-  timeZone?: string;
+  summary,
+}: ActivityInputs & {
+  summary?: ActivitySummary;
   unlockedModuleIds: string[];
   completedLessonIds: string[];
   resumeHref: string;
 }) {
-  const todayKey = useActivityDate(timeZone);
-  const days = useMemo(() => summarizeActivityDays(activityHistory, activityDays, activityBuckets, timeZone),
-    [activityHistory, activityDays, activityBuckets, timeZone]);
+  const { today: todayKey, days } = useActivitySummary({ activityHistory, activityDays, activityBuckets, timeZone }, summary);
   const today = days[todayKey];
 
   const featuredMission = useMemo(() => {
@@ -44,10 +38,9 @@ export function DailyChallenges({
     {
       id: 'daily-stage',
       title: 'Complete 1 Mission Stage',
-      detail: 'Advance through any stage in the 8-Stage Mission Loop.',
+      detail: 'Complete any stage in the five-stage Mission Loop.',
       done: today?.stage,
       icon: Compass,
-      to: resumeHref,
       cta: 'Open Mission',
     },
     {
@@ -56,7 +49,6 @@ export function DailyChallenges({
       detail: 'Pass all unit checks in a browser Python lab.',
       done: today?.lab,
       icon: Code2,
-      to: resumeHref,
       cta: 'Launch Lab',
     },
     {
@@ -65,7 +57,6 @@ export function DailyChallenges({
       detail: 'Score 70%+ on a mission quiz or Boss Battle.',
       done: today?.quiz,
       icon: HelpCircle,
-      to: resumeHref,
       cta: 'Take Check',
     },
   ];
@@ -73,7 +64,7 @@ export function DailyChallenges({
   const completedCount = challenges.filter((c) => c.done).length;
 
   return (
-    <Card interaction="spotlight" reveal className="p-6 space-y-4">
+    <Card reveal className="command-quests h-full space-y-4 p-4 sm:p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <div className="flex items-center gap-2">
@@ -89,26 +80,26 @@ export function DailyChallenges({
         </Badge>
       </div>
 
-      <div className="space-y-2.5">
+      <div className="grid grid-cols-3 gap-1.5" role="progressbar" aria-label="Daily challenges completed"
+        aria-valuenow={completedCount} aria-valuemin={0} aria-valuemax={challenges.length}>
+        {challenges.map(challenge => (
+          <span key={challenge.id} className={cn('h-2 rounded-full', challenge.done ? 'bg-emerald-600' : 'bg-surface-subtle border border-line')} />
+        ))}
+      </div>
+
+      <div className="divide-y divide-line">
         {challenges.map((item) => {
           const Icon = item.icon;
           return (
-            <div
-              key={item.id}
-              className={cn(
-                'flex items-center justify-between gap-3 rounded-xl border p-3 transition-colors',
-                item.done
-                  ? 'border-emerald-500/40 bg-emerald-500/10'
-                  : 'border-line bg-surface-subtle/70'
-              )}
-            >
+            <div key={item.id} className="flex flex-wrap items-center justify-between gap-2 px-1 py-2.5">
               <div className="flex items-start gap-2.5">
                 <div
+                  data-done={Boolean(item.done)}
                   className={cn(
-                    'mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg',
+                    'command-quest-icon mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg',
                     item.done
                       ? 'bg-emerald-500/20 text-emerald-600 dark:text-emerald-300'
-                      : 'bg-surface-card text-violet-500 border border-line'
+                      : 'bg-gradient-to-br from-violet-400 to-indigo-700 text-white border border-violet-300'
                   )}
                 >
                   {item.done ? <CheckCircle2 className="h-4 w-4" /> : <Icon className="h-4 w-4" />}
@@ -121,11 +112,7 @@ export function DailyChallenges({
               {item.done ? (
                 <Badge variant="emerald">Cleared</Badge>
               ) : (
-                <Link to={item.to}>
-                  <Button size="sm" variant="secondary">
-                    {item.cta}
-                  </Button>
-                </Link>
+                <ButtonLink to={resumeHref} size="sm" variant="secondary">{item.cta}</ButtonLink>
               )}
             </div>
           );
@@ -141,11 +128,7 @@ export function DailyChallenges({
             </div>
             <div className="text-xs font-bold text-ink-primary">{featuredMission.title}</div>
           </div>
-          <Link to={`/learn/${featuredMission.moduleId}/${featuredMission.id}`}>
-            <Button size="sm" magnetic>
-              Deploy
-            </Button>
-          </Link>
+          <ButtonLink to={`/learn/${featuredMission.moduleId}/${featuredMission.id}`} size="sm" magnetic>Deploy</ButtonLink>
         </div>
       )}
     </Card>

@@ -1,3 +1,4 @@
+import { CERTIFICATE_COLLECTION, CERTIFICATE_ID_PATTERN, CourseCertificateSchema, type CourseCertificate } from '@content/modules/certification';
 import {
   createContext,
   useCallback,
@@ -26,11 +27,11 @@ import {
   runTransaction,
 } from 'firebase/firestore';
 import { httpsCallable } from 'firebase/functions';
-import type { LearningStageKey } from '@content/schemas/curriculum';
-import { firebaseCloudConfigured, firebasePracticeMode, getFirebaseBridge, probeFirebaseEmulator } from '@/adapters/firebaseAdapter';
+import { stageActivities, type LessonActivityKey, type LearningStageKey } from '@content/schemas/curriculum';
+import { certificateIssuanceAvailable, firebaseCloudConfigured, firebasePracticeMode, getFirebaseBridge, probeFirebaseEmulator } from '@/adapters/firebaseAdapter';
 import { getLabById, getLessonById, getLocalAnswerKey, getQuizById } from './contentService';
 
-import { AI_MASTER_BADGE, COURSE_ID, COURSE_MODULE_COUNT, COURSE_XP, getCompletedLessons, getCourseProgress, getSkillProgress, validApplySubmission } from '@content/modules/courseProgress';
+import { AI_MASTER_BADGE, getCompletedLessons, getCourseProgress, getSkillProgress, validApplySubmission } from '@content/modules/courseProgress';
 import { activityStreak, gradeQuiz, lastActivityDate, markStage, recordLab, recordQuiz, type ActivityProgress, type ActivityEvent } from '@content/modules/progressActions';
 import { activeStreak, resolveActivityTimeZone } from '@content/modules/activityDate';
 import { useActivityDate } from '@/hooks/useActivityDate';
@@ -43,26 +44,13 @@ export interface ApplySubmission {
   submittedAt: string;
 }
 
-export interface CourseCertificate {
-  certId: string;
-  uid: string;
-  studentName: string;
-  courseId: string;
-  courseTitle: string;
-  achievement: string;
-  xpEarned: number;
-  modulesCompleted: number;
-  issuedAt: string;
-  verifiedByFirebase: boolean;
-}
-
 export interface StudentProgress extends ActivityProgress {
   enrolled: boolean;
   progressionMode: 'guided' | 'fast_track';
   completedLessonIds: string[];
   currentModuleId: string;
   currentLessonId: string;
-  stageProgressMap: Record<string, LearningStageKey[]>;
+  stageProgressMap: Record<string, LessonActivityKey[]>;
   appliedLessonIds: string[];
   passedQuizIds: string[];
   passedLabIds: string[];
@@ -144,6 +132,7 @@ interface LearningContextValue {
   user: { uid: string; displayName: string; email: string } | null;
   progress: StudentProgress;
   progressReady: boolean;
+  takeBadgeCelebration: (id: string) => boolean;
   syncError: string;
   previewEnabled: boolean;
   timeZone: string;
@@ -159,7 +148,6 @@ interface LearningContextValue {
     moduleId: string,
     lessonId: string,
     stageKey: LearningStageKey,
-    skillTags: string[],
     predictionChoice?: number
   ) => Promise<{ xpAwarded: number }>;
   submitQuiz: (
@@ -209,7 +197,8 @@ function summarizeProgress(progress: StudentProgress, today: string): StudentPro
   const allowedLabs = progress.passedLabIds.filter((id) => unlockedModuleIds.includes(getLabById(id)?.moduleId ?? ''));
   const validResume = unlockedModuleIds.includes(progress.currentModuleId)
     && getLessonById(progress.currentLessonId)?.moduleId === progress.currentModuleId;
-  const earnedBadges = [
+  const earnedBadges = [...new Set([
+    ...progress.earnedBadges,
     ...(completedLessonIds.length ? ['first-lesson-loop'] : []),
     ...(completedModuleIds.includes('mod-01') ? ['phase1-foundations-explorer'] : []),
     ...(completedModuleIds.includes('mod-02') ? ['python-for-ai'] : []),
@@ -218,7 +207,7 @@ function summarizeProgress(progress: StudentProgress, today: string): StudentPro
     ...(completedModuleIds.includes('mod-05') ? ['multimodal-builder'] : []),
     ...(new Set(allowedLabs).size >= 3 ? ['pyodide-builder'] : []),
     ...(courseCompleted ? [AI_MASTER_BADGE] : []),
-  ];
+  ])];
   return {
     ...progress, xpTotal: xp, level, completedLessonIds, earnedBadges,
     skillScores: getSkillProgress(progress),
@@ -366,11 +355,11 @@ export function LearningProvider({ children }: { children: ReactNode }) {
           if (!firebasePracticeMode && d.certificateId !== certificateId) {
             certificateId = d.certificateId;
             unsubCertificate?.();
-            if (certificateId) {
-              unsubCertificate = onSnapshot(doc(firestore, 'certificates', certificateId), (certificate) => {
+            if (typeof certificateId === 'string' && CERTIFICATE_ID_PATTERN.test(certificateId)) {
+              unsubCertificate = onSnapshot(doc(firestore, CERTIFICATE_COLLECTION, certificateId), (certificate) => {
                 if (revision !== authRevision || certificate.id !== certificateId) return;
-                const record = certificate.data() as CourseCertificate | undefined;
-                setProgress((prev) => ({ ...prev, certificate: record?.uid === user.uid ? record : undefined }));
+                const record = CourseCertificateSchema.safeParse(certificate.data());
+                setProgress((prev) => ({ ...prev, certificate: record.success && record.data.certId === certificateId ? record.data : undefined }));
               }, reportSyncError);
             } else {
               setProgress((prev) => ({ ...prev, certificate: undefined }));
@@ -399,7 +388,6 @@ export function LearningProvider({ children }: { children: ReactNode }) {
             activityBuckets: d.activityBuckets,
             lastActivityAt: d.lastActivityAt,
             streakTimeZone: d.streakTimeZone,
-            certificate: firebasePracticeMode ? d.certificate : prev.certificate,
           }));
         }
       }, () => {
@@ -570,11 +558,11 @@ export function LearningProvider({ children }: { children: ReactNode }) {
   );
 
   const completeStage = useCallback(
-    async (moduleId: string, lessonId: string, stageKey: LearningStageKey, skillTags: string[], predictionChoice?: number) => {
+    async (moduleId: string, lessonId: string, stageKey: LearningStageKey, predictionChoice?: number) => {
       if (backendMode === 'firebase_emulator' && fbUser && !firebasePracticeMode) {
         const { functions } = getFirebaseBridge();
         const fn = httpsCallable<
-          { courseId: string; moduleId: string; lessonId: string; stageKey: LearningStageKey; skillTags: string[]; predictionChoice?: number },
+          { courseId: string; moduleId: string; lessonId: string; stageKey: LearningStageKey; predictionChoice?: number },
           { xpAwarded: number }
         >(functions, 'completeLessonStage');
         const res = await fn({
@@ -582,14 +570,13 @@ export function LearningProvider({ children }: { children: ReactNode }) {
           moduleId,
           lessonId,
           stageKey,
-          skillTags,
           ...(predictionChoice === undefined ? {} : { predictionChoice }),
         });
         return { xpAwarded: res.data.xpAwarded };
       }
 
       let accountApply: ApplySubmission | undefined;
-      if (fbUser && stageKey === 'apply') {
+      if (fbUser && stageActivities(stageKey).includes('apply')) {
         const { firestore } = getFirebaseBridge();
         const note = await getDoc(doc(firestore, `users/${fbUser.uid}/notes/apply_${lessonId}`));
         if (note.exists()) accountApply = JSON.parse(note.data().content);
@@ -735,53 +722,14 @@ export function LearningProvider({ children }: { children: ReactNode }) {
   }, [fbUser, persistLocal]);
 
   const issueCertificate = useCallback(async (): Promise<CourseCertificate> => {
-    if (import.meta.env.DEV && previewRequested) {
-      throw new Error('Certificates cannot be issued in Preview Mode.');
+    if (previewRequested || backendMode !== 'firebase_emulator' || !fbUser || !certificateIssuanceAvailable) {
+      throw new Error('Official issuance requires an approved, signed-in Firebase session outside Preview Mode.');
     }
-
-    if (backendMode === 'firebase_emulator' && fbUser && !firebasePracticeMode) {
-      const { functions } = getFirebaseBridge();
-      const fn = httpsCallable<
-        { displayName?: string },
-        { certificate: CourseCertificate; alreadyIssued: boolean }
-      >(functions, 'issueCourseCertificate');
-      const res = await fn({ displayName: fbUser.displayName ?? undefined });
-      return res.data.certificate;
-    }
-
-    const uid = fbUser?.uid ?? localUser?.uid ?? 'local-demo-learner';
-    const studentName =
-      fbUser?.displayName?.trim() ||
-      localUser?.displayName?.trim() ||
-      'CareerPluse Learner';
-    const certId = `CP-AIM-${Math.abs(
-      Array.from(`${uid}:${COURSE_ID}`).reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 7)
-    )
-      .toString(16)
-      .toUpperCase()
-      .padStart(8, '0')}`;
-
-    const cert: CourseCertificate = {
-      certId,
-      uid,
-      studentName,
-      courseId: COURSE_ID,
-      courseTitle: 'Master Program in Agentic AI & Generative AI',
-      achievement: 'AI Master',
-      xpEarned: COURSE_XP,
-      modulesCompleted: COURSE_MODULE_COUNT,
-      issuedAt: new Date().toISOString(),
-      verifiedByFirebase: false,
-    };
-
-    return recordPractice((current) => {
-      if (!getCourseProgress(current).courseCompleted) {
-        throw new Error('Complete all 30 modules, mandatory activities, module finals, and 1,000 XP to unlock your certificate.');
-      }
-      if (current.certificate) return { next: {}, result: current.certificate };
-      return { next: { certificate: cert }, result: cert };
-    });
-  }, [backendMode, fbUser, localUser, previewRequested, recordPractice]);
+    const { functions } = getFirebaseBridge();
+    const issue = httpsCallable<{ preview: false }, { certificate: CourseCertificate }>(functions, 'issueCourseCertificate');
+    const { data } = await issue({ preview: false });
+    return CourseCertificateSchema.parse(data.certificate);
+  }, [backendMode, fbUser, previewRequested]);
 
   const activeUser =
     backendMode === 'firebase_emulator'
@@ -794,6 +742,31 @@ export function LearningProvider({ children }: { children: ReactNode }) {
         : null
       : localUser;
 
+  const progressReady = backendMode === 'local_browser' || (backendMode === 'firebase_emulator' && accountReady);
+  // Keep live unlocks across route changes, but never celebrate hydrated badges.
+  const badgeScope = progressReady ? `${backendMode}:${activeUser?.uid ?? 'guest'}` : null;
+  const previousBadges = useRef<{ scope: string | null; ids: string[] }>();
+  const pendingBadges = useRef(new Set<string>());
+  useEffect(() => {
+    const previous = previousBadges.current;
+    const earned = progress.earnedBadges;
+    if (!badgeScope || previous?.scope !== badgeScope) {
+      pendingBadges.current.clear();
+    } else {
+      for (const id of pendingBadges.current) {
+        if (!earned.includes(id)) pendingBadges.current.delete(id);
+      }
+      for (const id of earned) {
+        if (!previous.ids.includes(id)) pendingBadges.current.add(id);
+      }
+    }
+    previousBadges.current = { scope: badgeScope, ids: earned };
+  }, [badgeScope, progress.earnedBadges]);
+
+  const takeBadgeCelebration = useCallback((id: string) =>
+    Boolean(badgeScope && previousBadges.current?.scope === badgeScope && pendingBadges.current.delete(id)),
+  [badgeScope]);
+
   return (
     <LearningContext.Provider
       value={{
@@ -805,7 +778,8 @@ export function LearningProvider({ children }: { children: ReactNode }) {
         timeZone,
         setTimeZone,
         setPreviewEnabled,
-        progressReady: backendMode === 'local_browser' || (backendMode === 'firebase_emulator' && accountReady),
+        progressReady,
+        takeBadgeCelebration,
         signInLocalDemo,
         signInFirebase,
         registerFirebase,
@@ -854,8 +828,9 @@ function PreviewLessonSession({ children }: { children: ReactNode }) {
       user: null,
       progress,
       progressReady: true,
+      takeBadgeCelebration: () => false,
       syncError: '',
-      async completeStage(moduleId, lessonId, stage, _skillTags, predictionChoice) {
+      async completeStage(moduleId, lessonId, stage, predictionChoice) {
         const current = latest.current;
         const submitted = validApplySubmission(lessonId, current.applySubmissions[lessonId]);
         const { next, xpAwarded } = markStage(current, lessonId, moduleId, stage, submitted, false, predictionChoice, true);

@@ -1,6 +1,6 @@
 # Submission status
 
-- **Available:** Modules 01–30, with 93 eight-stage lessons, 93 practical Python labs, 93 five-question quizzes, study materials, flashcards, downloadable PDF notes and 93 interactive demonstrations.
+- **Available:** Modules 01–30, with 93 five-stage lessons, 93 practical Python labs, 93 five-question quizzes, study materials, flashcards, downloadable PDF notes and 93 interactive demonstrations.
 - **Completion:** Pass all 30 module finals to earn 1,000 XP and the AI Master achievement. Additional industry projects remain planned.
 - **Video:** The original local course introduction with English captions.
 - **Firebase:** Auth, enrollment, owner-only notes/reflections and transactional practice progress are ready for a Spark project. Server-verified checkpoint logic remains available in the existing Functions path. The Spark build does not require Functions, Storage, a paid API or billing.

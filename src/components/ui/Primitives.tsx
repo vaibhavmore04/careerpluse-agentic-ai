@@ -1,10 +1,24 @@
 import type { ReactNode } from 'react';
+import { Link, type LinkProps } from 'react-router-dom';
 import { clsx, type ClassValue } from 'clsx';
 import { twMerge } from 'tailwind-merge';
 import { usePointerMotion, useScrollReveal } from './PremiumMotion';
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
+}
+
+export function LoadingPanel({ children }: { children: ReactNode }) {
+  return (
+    <div role="status" className="theme-card mx-auto my-8 w-[calc(100%-2rem)] max-w-3xl space-y-4 rounded-2xl border border-line bg-surface-card p-5 sm:p-7">
+      <p className="text-sm font-semibold text-ink-secondary">{children}</p>
+      <div aria-hidden="true" className="space-y-3">
+        <div className="theme-skeleton h-5 w-2/5 rounded-lg" />
+        <div className="theme-skeleton h-3 w-full rounded-lg" />
+        <div className="theme-skeleton h-3 w-3/4 rounded-lg" />
+      </div>
+    </div>
+  );
 }
 
 export function Card({
@@ -73,6 +87,27 @@ export function Badge({
   );
 }
 
+const BUTTON_VARIANTS = {
+  primary: 'theme-primary text-white',
+  ink: 'bg-ink-primary text-surface-base hover:opacity-90 shadow-md shadow-slate-900/10 dark:shadow-black/30',
+  secondary: 'theme-secondary border border-line-strong bg-surface-elevated text-ink-primary hover:bg-surface-subtle',
+  ghost: 'text-ink-secondary hover:bg-surface-subtle hover:text-ink-primary',
+  emerald: 'bg-emerald-600 text-white hover:bg-emerald-500 shadow-sm',
+};
+const BUTTON_SIZES = {
+  sm: 'px-3.5 py-1.5 text-xs rounded-full',
+  md: 'px-5 py-2.5 text-sm rounded-full',
+  lg: 'px-6 py-3 text-sm rounded-full',
+};
+type ButtonStyle = { variant?: keyof typeof BUTTON_VARIANTS; size?: keyof typeof BUTTON_SIZES; magnetic?: boolean };
+
+function buttonClass(variant: keyof typeof BUTTON_VARIANTS, size: keyof typeof BUTTON_SIZES, magnetic: boolean, className?: string) {
+  return cn(
+    'theme-button inline-flex items-center justify-center gap-2 font-semibold transition-all duration-200 disabled:cursor-not-allowed disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-blue-500/50',
+    BUTTON_VARIANTS[variant], BUTTON_SIZES[size], magnetic && 'premium-magnetic', className
+  );
+}
+
 export function Button({
   children,
   variant = 'primary',
@@ -80,40 +115,27 @@ export function Button({
   className,
   magnetic = false,
   ...props
-}: React.ButtonHTMLAttributes<HTMLButtonElement> & {
-  variant?: 'primary' | 'secondary' | 'ghost' | 'emerald';
-  size?: 'sm' | 'md' | 'lg';
-  magnetic?: boolean;
-}) {
+}: React.ButtonHTMLAttributes<HTMLButtonElement> & ButtonStyle) {
   const pointer = usePointerMotion(magnetic && !props.disabled);
-  const variants = {
-    primary:
-      'theme-primary text-white',
-    secondary:
-      'theme-secondary border border-line-strong bg-surface-elevated text-ink-primary hover:bg-surface-subtle',
-    ghost: 'text-ink-secondary hover:bg-surface-subtle hover:text-ink-primary',
-    emerald: 'bg-emerald-600 text-white hover:bg-emerald-500 shadow-sm',
-  };
-  const sizes = {
-    sm: 'px-3 py-1.5 text-xs rounded-lg',
-    md: 'px-4 py-2 text-sm rounded-xl',
-    lg: 'px-5 py-2.5 text-sm rounded-xl',
-  };
 
   return (
     <button
-      className={cn(
-        'inline-flex items-center justify-center gap-2 font-semibold transition-all disabled:cursor-not-allowed disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-violet-500/60',
-        variants[variant],
-        sizes[size],
-        magnetic && 'premium-magnetic',
-        className
-      )}
+      className={buttonClass(variant, size, magnetic, className)}
       {...props}
       data-motion-surface={magnetic ? 'magnet' : undefined}
       {...pointer}
     >
       {magnetic ? <span className="premium-magnetic-content">{children}</span> : children}
     </button>
+  );
+}
+
+export function ButtonLink({ children, variant = 'primary', size = 'md', magnetic = false, className, ...props }: LinkProps & ButtonStyle) {
+  const pointer = usePointerMotion(magnetic);
+  return (
+    <Link {...props} {...pointer} className={buttonClass(variant, size, magnetic, className)}
+      data-motion-surface={magnetic ? 'magnet' : undefined}>
+      {magnetic ? <span className="premium-magnetic-content">{children}</span> : children}
+    </Link>
   );
 }

@@ -27,8 +27,8 @@ export function ProgressBar({ value, max, label }: { value: number; max: number;
   return (
     <div role="progressbar" aria-label={label} aria-valuenow={value} aria-valuemax={max}
       className="h-2 overflow-hidden rounded-full bg-surface-subtle">
-      <div className="learning-meter h-full rounded-full bg-gradient-to-r from-violet-600 to-cyan-500"
-        style={{ width: `${100 * value / max}%` }} />
+      <div className="learning-meter h-full origin-left rounded-full"
+        style={{ transform: `scaleX(${max > 0 ? Math.min(1, Math.max(0, value / max)) : 0})` }} />
     </div>
   );
 }
@@ -42,4 +42,4 @@ export const ACHIEVEMENTS = [
   { id: 'llm-mechanics', title: 'LLM Mechanics', description: 'Complete Module 04 and pass its final assessment.' },
   { id: 'multimodal-builder', title: 'Multimodal Builder', description: 'Complete Module 05 and pass its final assessment.' },
   { id: 'python-for-ai', title: 'Python for AI', description: 'Complete Module 02 and pass its final assessment.' },
-];
+] as const;

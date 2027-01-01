@@ -1,506 +1,600 @@
-import { useState } from 'react';
-import { Link } from 'react-router-dom';
+﻿import { useId, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
-  CheckCircle2,
+  ArrowRight,
+  BarChart3,
+  BookOpen,
+  Check,
   Clock,
-  Compass,
   Cpu,
-  Flame,
+  Gamepad2,
   History,
+  LayoutDashboard,
   LogIn,
   LogOut,
+  PanelLeftClose,
+  PanelLeftOpen,
   RotateCcw,
+  Sparkles,
   Swords,
-  Target,
+  Trophy,
   Zap,
 } from 'lucide-react';
-import { COURSE_MODULE_COUNT, COURSE_XP, getCourseProgress, LEVELS } from '@content/modules/courseProgress';
+import { COURSE_MODULE_COUNT, COURSE_XP, canTakeFinal, getCompletedStages, getCourseProgress, LEVELS } from '@content/modules/courseProgress';
 import { AVAILABLE_LABS, AVAILABLE_LESSONS, AVAILABLE_QUIZZES } from '@content/modules/available';
 import { LEARNING_STAGES_META } from '@content/schemas/curriculum';
 import { useCourseManifest } from '@/hooks/useCurriculumData';
+import { useActivitySummary } from '@/hooks/useActivitySummary';
 import { firebasePracticeMode } from '@/adapters/firebaseAdapter';
 import { useLearning } from '@/services/learningStore';
 import { getLessonsForModule } from '@/services/contentService';
-import { Badge, Button, Card, cn } from '@/components/ui/Primitives';
-import { AnimatedCount } from '@/features/profile/LearningProgressUI';
-import { InteractiveSkillTree } from '@/components/gamification/InteractiveSkillTree';
-import { DailyChallenges } from '@/components/gamification/DailyChallenges';
-import { StreakCalendar } from '@/components/gamification/StreakCalendar';
-import { AchievementShowcase } from '@/components/gamification/AchievementShowcase';
+import { Badge, Button, ButtonLink, Card, cn } from '@/components/ui/Primitives';
+import { AnimatedCount, ProgressBar } from '@/features/profile/LearningProgressUI';
+import { DashboardAccount } from './DashboardAccount';
+import { DashboardArt } from './DashboardArt';
+import { DashboardMyLearning } from './DashboardMyLearning';
+import { DashboardActivity } from './DashboardActivity';
+import { DashboardChallenges } from './DashboardChallenges';
+import { DashboardAchievements } from './DashboardAchievements';
+import { DashboardAnalytics } from './DashboardAnalytics';
+import './dashboard.css';
 
-export function DashboardPage() {
-  const { data: manifestRes } = useCourseManifest();
-  const manifest = manifestRes.data;
-  const availableLessons = AVAILABLE_LESSONS;
-  const {
-    backendMode,
-    user,
-    progress,
-    signInLocalDemo,
-    signInFirebase,
-    registerFirebase,
-    logout,
-    setWeeklyGoal,
-    resetLocalProgress,
-    syncError,
-  } = useLearning();
+const DASHBOARD_SECTIONS = [
+  { id: 'overview', label: 'Overview', icon: LayoutDashboard },
+  { id: 'learning', label: 'My Learning', icon: BookOpen },
+  { id: 'challenges', label: 'Challenges & Games', icon: Gamepad2 },
+  { id: 'achievements', label: 'Achievements', icon: Trophy },
+  { id: 'activity', label: 'My Activity', icon: History },
+  { id: 'analytics', label: 'Learning Analytics', icon: BarChart3 },
+] as const;
 
-  const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
-  const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [authErr, setAuthErr] = useState('');
+type DashboardSectionId = (typeof DASHBOARD_SECTIONS)[number]['id'];
 
-  const { unlockedModuleIds, completedModuleIds } = getCourseProgress(progress);
+function isDashboardSection(value: string | null): value is DashboardSectionId {
+  return DASHBOARD_SECTIONS.some(section => section.id === value);
+}
 
-  const completedLessonCount = availableLessons.filter((l) =>
-    progress.completedLessonIds.includes(l.id)
-  ).length;
-  const availableLessonPct = Math.round((completedLessonCount / availableLessons.length) * 100);
-
-  const monday = new Date();
-  monday.setHours(0, 0, 0, 0);
-  monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
-  const weeklyCompletions = progress.activityHistory.filter(
-    (event) => event.id.startsWith('lesson-completed:') && new Date(event.timestamp) >= monday
-  ).length;
-
-  const activeLesson =
-    availableLessons.find((l) => l.id === progress.currentLessonId) ??
-    availableLessons.find((l) => !progress.completedLessonIds.includes(l.id)) ??
-    availableLessons[0];
-  const activeStages = progress.stageProgressMap[activeLesson.id] ?? [];
-  const activeModule = manifest.phases
-    .flatMap((phase) => phase.modules)
-    .find((mod) => mod.id === activeLesson.moduleId);
-  const activeModuleLessons = getLessonsForModule(activeLesson.moduleId);
-  const activeModuleCleared = activeModuleLessons.filter((l) =>
-    progress.completedLessonIds.includes(l.id)
-  ).length;
-  const bossLesson = activeModuleLessons[activeModuleLessons.length - 1] ?? activeLesson;
-  const resumeHref = `/learn/${activeLesson.moduleId}/${activeLesson.id}`;
-
-  const avgSkillMastery = Math.round(
-    Object.values(progress.skillScores).reduce((sum, v) => sum + v, 0) /
-      Math.max(1, Object.keys(progress.skillScores).length)
-  );
-
-  const handleFirebaseSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setAuthErr('');
-    try {
-      if (authMode === 'login') {
-        await signInFirebase(email, password);
-      } else {
-        await registerFirebase(name || 'CareerPluse Learner', email, password);
-      }
-    } catch (err) {
-      setAuthErr(err instanceof Error ? err.message : 'Authentication failed.');
-    }
-  };
-
-  const recommendedRevision =
-    progress.weakSkillTags.length > 0
-      ? progress.weakSkillTags
-      : availableLessons
-          .filter((l) => unlockedModuleIds.includes(l.moduleId) && !progress.completedLessonIds.includes(l.id))
-          .slice(0, 2)
-          .map((l) => l.title);
+function CircularXpRing({ xp, max }: { xp: number; max: number }) {
+  const gradientId = useId();
+  const radius = 38;
+  const circumference = 2 * Math.PI * radius;
+  const pct = Math.min(1, Math.max(0, xp / Math.max(1, max)));
+  const dashOffset = circumference * (1 - pct);
 
   return (
-    <div className="mx-auto max-w-7xl space-y-8 px-4 py-10 sm:px-6">
-      {/* Header */}
-      <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-        <div>
-          <div className="flex flex-wrap items-center gap-2">
-            <Badge variant="violet" shine>AI Command Center</Badge>
-            <Badge variant={backendMode === 'firebase_emulator' ? 'emerald' : 'amber'}>
-              {backendMode === 'firebase_emulator'
-                ? firebasePracticeMode
-                  ? 'Firestore Practice Progress'
-                  : 'Firebase-Verified Progress'
-                : 'Local Demo Storage (Not Synced to Firebase)'}
-            </Badge>
+    <div className="command-emblem-ring" role="progressbar" aria-label="Course XP" aria-valuemin={0} aria-valuemax={max} aria-valuenow={xp}>
+      <svg viewBox="0 0 88 88" className="absolute inset-0 h-full w-full -rotate-90" aria-hidden="true">
+        <circle
+          cx="44"
+          cy="44"
+          r={radius}
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="6"
+          className="command-xp-track"
+        />
+        <circle
+          cx="44"
+          cy="44"
+          r={radius}
+          fill="none"
+          stroke={`url(#${gradientId})`}
+          strokeOpacity={pct === 0 ? 0 : 1}
+          strokeWidth="6"
+          strokeLinecap="round"
+          strokeDasharray={circumference}
+          strokeDashoffset={dashOffset}
+          className="motion-safe:transition-[stroke-dashoffset] motion-safe:duration-500"
+        />
+        <defs>
+          <linearGradient id={gradientId} x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stopColor="var(--command-signal)" />
+            <stop offset="100%" stopColor="var(--command-accent)" />
+          </linearGradient>
+        </defs>
+      </svg>
+      <div className="command-xp-value"><strong><AnimatedCount value={xp} /></strong><span>/ {max.toLocaleString()} XP</span></div>
+    </div>
+  );
+}
+
+export function DashboardPage() {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const rawSection = searchParams.get('section');
+  const activeSection: DashboardSectionId = isDashboardSection(rawSection) ? rawSection : 'overview';
+
+  const selectSection = (sectionId: DashboardSectionId) => {
+    const next = new URLSearchParams(searchParams);
+    if (sectionId === 'overview') next.delete('section');
+    else next.set('section', sectionId);
+    setSearchParams(next, { replace: true });
+  };
+
+  const { data: { data: manifest } } = useCourseManifest();
+  const {
+    backendMode, user, progress, progressReady, signInLocalDemo, logout, setWeeklyGoal,
+    resetLocalProgress, takeBadgeCelebration, syncError,
+  } = useLearning();
+  const summary = useActivitySummary(progress);
+  const { xp, level, unlockedModuleIds, completedModuleIds } = getCourseProgress(progress);
+  const finished = new Set(progress.completedLessonIds);
+  const activeLesson = AVAILABLE_LESSONS.find(lesson => lesson.id === progress.currentLessonId)
+    ?? AVAILABLE_LESSONS.find(lesson => unlockedModuleIds.includes(lesson.moduleId) && !finished.has(lesson.id))
+    ?? AVAILABLE_LESSONS[0];
+  const activeStages = getCompletedStages(progress, activeLesson.id);
+  const activeModule = manifest.phases.flatMap(phase => phase.modules).find(mod => mod.id === activeLesson.moduleId);
+  const moduleLessons = getLessonsForModule(activeLesson.moduleId);
+  const moduleCleared = moduleLessons.filter(lesson => finished.has(lesson.id)).length;
+  const bossLesson = moduleLessons.at(-1) ?? activeLesson;
+  const bossCleared = completedModuleIds.includes(activeLesson.moduleId);
+  const bossReady = canTakeFinal(activeLesson.moduleId, progress);
+  const bossPct = moduleLessons.length > 0 ? Math.round((moduleCleared / moduleLessons.length) * 100) : 0;
+  const resumeHref = `/learn/${activeLesson.moduleId}/${activeLesson.id}`;
+  const displayName = user?.displayName?.trim();
+  const nextLevel = LEVELS[level];
+  const stageCount = LEARNING_STAGES_META.length;
+  const focus = progress.weakSkillTags.length ? progress.weakSkillTags : AVAILABLE_LESSONS
+    .filter(lesson => lesson.id !== activeLesson.id && unlockedModuleIds.includes(lesson.moduleId) && !finished.has(lesson.id))
+    .slice(0, 2).map(lesson => lesson.title);
+  const activePhase = manifest.phases.find(phase => phase.modules.some(mod => mod.id === activeLesson.moduleId)) ?? manifest.phases[0];
+  const nextStage = LEARNING_STAGES_META.find(stage => !activeStages.includes(stage.key));
+  const nextLessons = moduleLessons.filter(lesson => lesson.id !== activeLesson.id && !finished.has(lesson.id)).slice(0, 2);
+  const recommendedActivities = [
+    nextStage
+      ? { label: `Complete ${nextStage.label} stage in ${activeLesson.title}`, to: resumeHref }
+      : null,
+    ...nextLessons.map(lesson => ({
+      label: `Mission ${lesson.order}: ${lesson.title}`,
+      to: `/learn/${lesson.moduleId}/${lesson.id}`,
+    })),
+    { label: 'Practice in AI Workbench', to: '/workbench' },
+  ].filter((item): item is { label: string; to: string } => Boolean(item)).slice(0, 3);
+  const coursePct = Math.round((completedModuleIds.length / COURSE_MODULE_COUNT) * 100);
+
+  const stats: { label: string; value: number; max: number; art: 'mission' | 'shield' | 'lab' | 'brain'; tone: string; detail: string }[] = [
+    {
+      label: 'Missions complete',
+      value: finished.size,
+      max: AVAILABLE_LESSONS.length,
+      art: 'mission',
+      tone: 'violet',
+      detail: 'Guided lessons finished',
+    },
+    {
+      label: 'Boss Battles cleared',
+      value: completedModuleIds.length,
+      max: COURSE_MODULE_COUNT,
+      art: 'shield',
+      tone: 'amber',
+      detail: `${unlockedModuleIds.length}/${COURSE_MODULE_COUNT} modules unlocked`,
+    },
+    {
+      label: 'Coding labs passed',
+      value: new Set(progress.passedLabIds.filter(id => AVAILABLE_LABS[id])).size,
+      max: Object.keys(AVAILABLE_LABS).length,
+      art: 'lab',
+      tone: 'cyan',
+      detail: 'Browser Python labs',
+    },
+    {
+      label: 'Knowledge checks',
+      value: new Set(progress.passedQuizIds.filter(id => AVAILABLE_QUIZZES[id])).size,
+      max: Object.keys(AVAILABLE_QUIZZES).length,
+      art: 'brain',
+      tone: 'mint',
+      detail: 'Assessments passed',
+    },
+  ];
+
+  return (
+    <div className={cn('command-dashboard mx-auto w-full max-w-7xl px-4 py-5 sm:px-6', sidebarCollapsed && 'is-collapsed')}>
+      <div className="command-shell">
+        {/* Compact Collapsible Sidebar (Desktop) / Compact Bar (Mobile) */}
+        <aside className="command-sidebar" aria-label="Dashboard navigation">
+          <div className="command-sidebar-header">
+            {!sidebarCollapsed && (
+              <div className="min-w-0">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-violet-600 dark:text-amber-300">
+                  Command Center
+                </p>
+                <p className="truncate text-xs font-semibold text-ink-secondary">
+                  Level {level} · {xp.toLocaleString()} XP
+                </p>
+              </div>
+            )}
+            <button
+              type="button"
+              onClick={() => setSidebarCollapsed(prev => !prev)}
+              aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+              aria-expanded={!sidebarCollapsed}
+              className="command-sidebar-toggle"
+              title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            >
+              {sidebarCollapsed ? <PanelLeftOpen className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}
+            </button>
           </div>
-          <h1 className="mt-2 text-3xl font-extrabold tracking-tight text-ink-primary">
-            {user ? `Welcome, ${user.displayName}` : 'AI Engineering Command Dashboard'}
-          </h1>
-          <p className="mt-1 text-sm text-ink-secondary">
-            Real-time mission progress, neural skill mastery, daily challenges, and Boss Battle readiness.
-          </p>
-        </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          {user ? (
-            <>
-              {backendMode === 'local_browser' && (
-                <Button variant="secondary" size="sm" onClick={resetLocalProgress}>
-                  <RotateCcw className="h-3.5 w-3.5" />
-                  Reset Demo Progress
-                </Button>
-              )}
-              <Button variant="ghost" size="sm" onClick={logout}>
-                <LogOut className="h-3.5 w-3.5" />
-                Sign Out
-              </Button>
-            </>
-          ) : (
-            backendMode === 'local_browser' && (
-              <Button size="sm" onClick={() => signInLocalDemo('Demo Learner')}>
-                <LogIn className="h-3.5 w-3.5" />
-                Start Demo Session
-              </Button>
-            )
-          )}
-        </div>
-      </div>
-
-      {syncError && <p role="alert" className="text-red-500">{syncError}</p>}
-      {user && authErr && <p role="alert" className="text-red-500">{authErr}</p>}
-
-      {/* Firebase Auth Card when Emulator is active & signed out */}
-      {backendMode === 'firebase_emulator' && !user && (
-        <Card className="p-6 border-violet-500/40">
-          <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
-            <div>
-              <Badge variant="emerald">Firebase Authentication</Badge>
-              <h2 className="mt-2 text-lg font-bold text-ink-primary">
-                {authMode === 'login'
-                  ? 'Sign In to Sync Progress with Firestore'
-                  : 'Create Student Account'}
-              </h2>
-              <p className="mt-1 text-xs text-ink-secondary">
-                {firebasePracticeMode
-                  ? 'Your practice history is private to your account and syncs across devices. It is not certification evidence.'
-                  : 'Cloud Functions grade checkpoints and enforce rate limits.'}
-              </p>
-            </div>
-            <form onSubmit={handleFirebaseSubmit} className="grid gap-2 sm:grid-cols-2 md:w-[460px]">
-              {authMode === 'register' && (
-                <input
-                  type="text"
-                  required
-                  placeholder="Full Name"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  className="rounded-xl border border-line bg-surface-base px-3 py-2 text-xs text-ink-primary sm:col-span-2"
-                />
-              )}
-              <input
-                type="email"
-                required
-                placeholder="Email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                className="rounded-xl border border-line bg-surface-base px-3 py-2 text-xs text-ink-primary"
-              />
-              <input
-                type="password"
-                required
-                placeholder="Password (min 6 chars)"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className="rounded-xl border border-line bg-surface-base px-3 py-2 text-xs text-ink-primary"
-              />
-              {authErr && <p role="alert" className="text-xs text-rose-500 sm:col-span-2">{authErr}</p>}
-              <div className="flex items-center gap-2 sm:col-span-2">
-                <Button type="submit" size="sm">
-                  {authMode === 'login' ? 'Sign In' : 'Create Account'}
-                </Button>
+          <div role="tablist" aria-label="Dashboard views" className="command-sidebar-nav">
+            {DASHBOARD_SECTIONS.map(({ id, label, icon: Icon }) => {
+              const isActive = activeSection === id;
+              return (
                 <button
+                  key={id}
+                  id={`dashboard-tab-${id}`}
                   type="button"
-                  onClick={() => setAuthMode(authMode === 'login' ? 'register' : 'login')}
-                  className="text-xs font-semibold text-violet-500 hover:underline"
+                  role="tab"
+                  aria-selected={isActive}
+                  aria-controls={`dashboard-panel-${id}`}
+                  aria-label={label}
+                  title={sidebarCollapsed ? label : undefined}
+                  onClick={() => selectSection(id)}
+                  className={cn('command-sidebar-link', isActive && 'is-active')}
                 >
-                  {authMode === 'login'
-                    ? 'Need an account? Register'
-                    : 'Already have an account? Sign In'}
+                  <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span className="command-sidebar-label">{label}</span>
                 </button>
-              </div>
-            </form>
+              );
+            })}
           </div>
-        </Card>
-      )}
+        </aside>
 
-      {/* Top Command Metrics */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Card interaction="tilt" reveal className="p-5">
-          <div className="flex items-center justify-between text-xs font-semibold text-ink-muted">
-            <span>MISSION PROGRESS</span>
-            <Compass className="h-4 w-4 text-violet-500" />
-          </div>
-          <div className="mt-2 text-2xl font-extrabold text-ink-primary">
-            <AnimatedCount value={completedLessonCount} /> / {availableLessons.length} Missions
-          </div>
-          <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-surface-subtle">
-            <div
-              className="h-full rounded-full bg-gradient-to-r from-violet-600 to-cyan-500 transition-all"
-              style={{ width: `${availableLessonPct}%` }}
-            />
-          </div>
-          <p className="mt-1.5 text-xs text-ink-secondary">
-            {unlockedModuleIds.length}/{COURSE_MODULE_COUNT} Modules Unlocked
-          </p>
-        </Card>
+        {/* Main Command Center Workspace */}
+        <main className="command-main min-w-0 space-y-5">
+          {syncError && <p role="alert" className="text-sm text-rose-700 dark:text-rose-300">{syncError}</p>}
 
-        <Card interaction="tilt" reveal className="p-5">
-          <div className="flex items-center justify-between text-xs font-semibold text-ink-muted">
-            <span>BOSS BATTLES &amp; XP</span>
-            <Swords className="h-4 w-4 text-amber-500" />
-          </div>
-          <div className="mt-2 text-2xl font-extrabold text-ink-primary">
-            <AnimatedCount value={progress.xpTotal} /> / {COURSE_XP.toLocaleString()} XP
-          </div>
-          <p className="mt-1 text-xs text-ink-secondary">
-            {completedModuleIds.length}/{COURSE_MODULE_COUNT} Boss Battles Cleared · {LEVELS[progress.level - 1]?.name ?? 'Beginner'}
-          </p>
-        </Card>
-
-        <Card interaction="tilt" reveal className="p-5">
-          <div className="flex items-center justify-between text-xs font-semibold text-ink-muted">
-            <span>CHALLENGES &amp; SKILL MASTERY</span>
-            <CheckCircle2 className="h-4 w-4 text-emerald-500" />
-          </div>
-          <div className="mt-2 text-2xl font-extrabold text-ink-primary">
-            {progress.passedLabIds.length}/{Object.keys(AVAILABLE_LABS).length} Labs • {avgSkillMastery}% Skill
-          </div>
-          <p className="mt-1 text-xs text-ink-secondary">
-            {progress.passedQuizIds.filter((id) => AVAILABLE_QUIZZES[id]).length}/{Object.keys(AVAILABLE_QUIZZES).length} Knowledge Checks Passed
-          </p>
-        </Card>
-
-        <Card interaction="tilt" reveal className="p-5">
-          <div className="flex items-center justify-between text-xs font-semibold text-ink-muted">
-            <span>WEEKLY GOAL &amp; STREAK</span>
-            <Flame className="h-4 w-4 text-amber-500" />
-          </div>
-          <div className="mt-2 flex items-baseline gap-2">
-            <span className="text-2xl font-extrabold text-ink-primary">
-              {weeklyCompletions}/{progress.weeklyGoalLessons}
-            </span>
-            <span className="text-xs text-ink-muted">missions this week</span>
-          </div>
-          <div className="mt-2 flex items-center justify-between text-xs text-ink-secondary">
-            <span>Streak: {progress.streakDays}d</span>
-            <label className="flex items-center gap-1">
-              <span>Goal:</span>
-              <select
-                aria-label="Weekly lesson goal"
-                value={progress.weeklyGoalLessons}
-                onChange={(e) => {
-                  setAuthErr('');
-                  void setWeeklyGoal(Number(e.target.value)).catch((error: Error) => setAuthErr(error.message));
-                }}
-                className="rounded border border-line bg-surface-base px-1 py-0.5 text-xs text-ink-primary"
-              >
-                {[1, 2, 3, 4, 5, 6].map((n) => (
-                  <option key={n} value={n}>
-                    {n}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
-        </Card>
-      </div>
-
-      {/* Active Mission + Next Objectives */}
-      <div className="grid gap-6 lg:grid-cols-12">
-        <Card interaction="spotlight" reveal className="p-6 lg:col-span-7 flex flex-col justify-between space-y-5">
-          <div className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <Badge variant="cyan" shine>Active Mission</Badge>
-              <span className="inline-flex items-center gap-1 text-xs text-ink-muted">
-                <Clock className="h-3.5 w-3.5" /> {activeLesson.estimatedMinutes} mins
-              </span>
-            </div>
-
-            <div>
-              <div className="text-xs font-semibold text-violet-600 dark:text-violet-300">
-                {activeModule?.title} • Mission {activeLesson.order}
-              </div>
-              <h2 className="mt-1 text-xl font-extrabold text-ink-primary">
-                {activeLesson.title}
-              </h2>
-              <p className="mt-1.5 text-xs leading-relaxed text-ink-secondary">
-                {activeLesson.summary}
-              </p>
-            </div>
-
-            {/* Actual 8-stage progress breakdown for active mission */}
-            <div className="rounded-xl border border-line bg-surface-subtle p-4 space-y-2.5">
-              <div className="flex items-center justify-between text-xs font-bold text-ink-primary">
-                <span>8-Stage Mission Loop</span>
-                <span className="font-mono text-ink-muted">{activeStages.length} / 8 stages</span>
-              </div>
-              <div className="grid grid-cols-4 gap-1.5 sm:grid-cols-8">
-                {LEARNING_STAGES_META.map((st) => {
-                  const done = activeStages.includes(st.key);
-                  return (
-                    <div
-                      key={st.key}
-                      className={cn(
-                        'rounded-lg border p-1.5 text-center text-[10px] font-semibold',
-                        done
-                          ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-800 dark:text-emerald-200'
-                          : 'border-line bg-surface-card text-ink-muted'
-                      )}
-                    >
-                      {st.label}
+          <div
+            key={activeSection}
+            id={`dashboard-panel-${activeSection}`}
+            role="tabpanel"
+            aria-labelledby={`dashboard-tab-${activeSection}`}
+            className="command-section-panel space-y-5"
+          >
+            {activeSection === 'overview' && (
+              <>
+                {/* Compact Hero Banner */}
+                <Card interaction="spotlight" className="command-hero">
+                  <div className="command-hero-glass" aria-hidden="true" />
+                  <div className="command-hero-copy">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Badge variant="blue" className="command-hero-label">
+                        <Sparkles className="h-3.5 w-3.5" />
+                        AI Learning Command Center
+                      </Badge>
+                      <span className="command-sync">
+                        {backendMode === 'checking' || !progressReady ? 'Checking progress…' : backendMode === 'local_browser'
+                          ? 'Local demo · Not synced'
+                          : firebasePracticeMode ? 'Firestore practice' : 'Firebase verified'}
+                      </span>
                     </div>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
 
-          <div className="flex flex-wrap items-center gap-3 border-t border-line pt-4">
-            <Link to={resumeHref}>
-              <Button magnetic>
-                <Zap className="h-4 w-4" />
-                {activeStages.length > 0 ? 'Resume Mission' : 'Launch Mission'}
-              </Button>
-            </Link>
-            <Link to="/workbench">
-              <Button variant="secondary">
-                <Cpu className="h-4 w-4" />
-                AI Workbench
-              </Button>
-            </Link>
-            <Link to="/roadmap">
-              <Button variant="ghost">Open AI Mission Map</Button>
-            </Link>
-          </div>
-        </Card>
+                    <h1 className="command-title">
+                      {displayName ? <>Welcome back, <span>{displayName}</span></> : 'Your learning HQ'}
+                    </h1>
+                    <p className="command-intro">
+                      Build verifiable Agentic AI skills, one mission at a time.
+                    </p>
 
-        {/* Next Objectives */}
-        <Card interaction="spotlight" reveal className="p-6 lg:col-span-5 flex flex-col justify-between space-y-4">
-          <div className="space-y-4">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Target className="h-5 w-5 text-amber-500" />
-                <h2 className="text-lg font-bold text-ink-primary">Next Objectives</h2>
-              </div>
-              <Badge variant="amber">Live Queue</Badge>
-            </div>
+                    <div className="mt-3 flex flex-wrap items-center gap-2">
+                      {progressReady && (
+                        <ButtonLink to={resumeHref} size="sm" variant="ink">
+                          Continue Learning <ArrowRight size={15} aria-hidden="true" />
+                        </ButtonLink>
+                      )}
+                      {user ? (
+                        <>
+                          {backendMode === 'local_browser' && (
+                            <Button variant="ghost" size="sm" onClick={resetLocalProgress}>
+                              <RotateCcw size={14} aria-hidden="true" /> Reset Demo Progress
+                            </Button>
+                          )}
+                          <Button variant="ghost" size="sm" onClick={logout}><LogOut size={14} aria-hidden="true" /> Sign Out</Button>
+                        </>
+                      ) : backendMode === 'local_browser' && (
+                        <Button variant="secondary" size="sm" onClick={() => signInLocalDemo('Demo Learner')}>
+                          <LogIn size={14} aria-hidden="true" /> Start Demo Session
+                        </Button>
+                      )}
+                    </div>
+                  </div>
 
-            <div className="space-y-2.5">
-              <div className="rounded-xl border border-line bg-surface-subtle p-3.5 space-y-1">
-                <div className="text-[11px] font-bold uppercase tracking-wider text-violet-600 dark:text-violet-300">
-                  1. Current Mission Target
-                </div>
-                <div className="text-xs font-bold text-ink-primary">{activeLesson.title}</div>
-                <div className="text-[11px] text-ink-secondary">
-                  {8 - activeStages.length} stages remaining in this mission.
-                </div>
-              </div>
+                  <div className="command-hero-visuals">
+                    <div className="command-robot"><DashboardArt kind="robot" /></div>
+                    <div className="command-rank">
+                      <CircularXpRing xp={xp} max={COURSE_XP} />
+                      <div className="command-rank-caption">
+                        <strong>Level {level} &middot; {LEVELS[level - 1].name}</strong>
+                        <p className="text-xs">
+                          {nextLevel ? `${nextLevel.xp - xp} XP to ${nextLevel.name}` : 'Max level'}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                </Card>
 
-              <div className="rounded-xl border border-line bg-surface-subtle p-3.5 space-y-1">
-                <div className="text-[11px] font-bold uppercase tracking-wider text-amber-600 dark:text-amber-300">
-                  2. Next Boss Battle
-                </div>
-                <div className="text-xs font-bold text-ink-primary">
-                  Module {activeLesson.moduleId.split('-')[1]} Boss Battle
-                </div>
-                <div className="text-[11px] text-ink-secondary">
-                  {activeModuleCleared}/{activeModuleLessons.length} module missions cleared to break Boss Shield.
-                </div>
-              </div>
+                {backendMode === 'firebase_emulator' && !user && <DashboardAccount />}
 
-              <div className="rounded-xl border border-line bg-surface-subtle p-3.5 space-y-2">
-                <div className="text-[11px] font-bold uppercase tracking-wider text-cyan-600 dark:text-cyan-300">
-                  3. Focus &amp; Reinforcement
-                </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {recommendedRevision.map((topic) => (
-                    <Badge key={topic} variant="amber">
-                      {topic}
-                    </Badge>
+                {/* Four Equal-Sized Progress Metrics */}
+                <div className="command-stats">
+                  {stats.map(({ label, value, max, art, tone, detail }) => (
+                    <Card key={label} interaction="tilt" reveal className={`command-stat command-${tone}`}>
+                      <div className="command-stat-head">
+                        <p className="text-xs font-bold text-ink-secondary sm:text-sm">{label}</p>
+                        <div className="command-stat-art">
+                          <DashboardArt kind={art} />
+                        </div>
+                      </div>
+                      <p className="command-stat-value">
+                        <AnimatedCount value={value} /> <span className="text-sm font-semibold text-ink-secondary">/ {max}</span>
+                      </p>
+                      <p className="text-xs font-medium text-ink-secondary">{detail}</p>
+                    </Card>
                   ))}
                 </div>
-              </div>
-            </div>
-          </div>
 
-          <Link to={`/learn/${bossLesson.moduleId}/${bossLesson.id}`}>
-            <Button variant="secondary" className="w-full">
-              <Swords className="h-4 w-4" />
-              Inspect Module Boss Battle
-            </Button>
-          </Link>
-        </Card>
-      </div>
+                    {/* Main Focus: Current Mission + Next Objectives */}
+                <div className="command-missions grid gap-4">
+                  <Card reveal interaction="spotlight" className="command-mission flex h-full flex-col gap-4 p-5 sm:p-6">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Badge variant="cyan">Current Mission</Badge>
+                        {activeModule && (
+                          <span className="rounded-full border border-violet-500/25 bg-violet-500/10 px-2.5 py-0.5 text-xs font-extrabold text-violet-700 dark:text-violet-300">
+                            {activeModule.title} · Mission {activeLesson.order}
+                          </span>
+                        )}
+                      </div>
+                      <span className="inline-flex items-center gap-1 text-xs font-semibold text-ink-secondary">
+                        <Clock size={14} aria-hidden="true" /> {activeLesson.estimatedMinutes} mins
+                      </span>
+                    </div>
 
-      {/* Interactive AI Skill Tree */}
-      <InteractiveSkillTree skillScores={progress.skillScores} resumeHref={resumeHref} />
+                    <div className="command-mission-body">
+                      <DashboardArt kind="mission" />
+                      <div className="min-w-0">
+                        <h2 className="text-xl font-extrabold tracking-tight text-ink-primary sm:text-2xl">{activeLesson.title}</h2>
+                        <p className="mt-1.5 line-clamp-2 text-sm leading-relaxed text-ink-secondary">{activeLesson.summary}</p>
+                      </div>
+                    </div>
 
-      {/* Daily Challenges + Learning Streak Calendar */}
-      <div className="grid gap-6 lg:grid-cols-12">
-        <div className="lg:col-span-6">
-          <DailyChallenges
-            activityHistory={progress.activityHistory}
-            activityDays={progress.activityDays}
-            activityBuckets={progress.activityBuckets}
-            timeZone={progress.timeZone}
-            unlockedModuleIds={unlockedModuleIds}
-            completedLessonIds={progress.completedLessonIds}
-            resumeHref={resumeHref}
-          />
-        </div>
-        <div className="lg:col-span-6">
-          <StreakCalendar
-            streakDays={progress.streakDays}
-            activityHistory={progress.activityHistory}
-            activityDays={progress.activityDays}
-            activityBuckets={progress.activityBuckets}
-            timeZone={progress.timeZone}
-          />
-        </div>
-      </div>
+                    <div>
+                      <p className="mb-2 text-xs font-bold text-ink-secondary">{activeStages.length}/{stageCount} stages complete</p>
+                      <ol className="command-stages">
+                        {LEARNING_STAGES_META.map(stage => (
+                          <li key={stage.key} className="command-stage" data-complete={activeStages.includes(stage.key)}>
+                            <span className="command-stage-orb" aria-hidden="true">{activeStages.includes(stage.key) ? <Check size={14} /> : null}</span>
+                            <span className="sr-only">{activeStages.includes(stage.key) ? 'Complete: ' : 'Pending: '}</span>{stage.label}
+                          </li>
+                        ))}
+                      </ol>
+                    </div>
 
-      {/* Animated Achievement Showcase */}
-      <AchievementShowcase
-        progress={progress}
-        completedModuleIds={completedModuleIds}
-      />
+                    <div className="mt-auto flex flex-wrap items-center gap-2.5 pt-1">
+                      <ButtonLink to={resumeHref} size="md" variant="ink" magnetic className="shadow-sm">
+                        <Zap size={16} aria-hidden="true" /> Continue Mission
+                      </ButtonLink>
+                      <ButtonLink to="/workbench" size="sm" variant="secondary"><Cpu size={15} aria-hidden="true" /> AI Workbench</ButtonLink>
+                      <Button type="button" size="sm" variant="ghost" onClick={() => selectSection('learning')}>
+                        Browse Modules
+                      </Button>
+                    </div>
+                  </Card>
 
-      {/* Actual Activity History */}
-      <Card interaction="spotlight" reveal className="p-6 space-y-4">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <History className="h-5 w-5 text-cyan-500" />
-            <h2 className="text-lg font-bold text-ink-primary">Actual Activity History</h2>
-          </div>
-          <span className="text-xs text-ink-muted">
-            {progress.activityHistory.length} recorded events
-          </span>
-        </div>
+                  <Card reveal interaction="tilt" className="command-boss flex h-full flex-col gap-3.5 p-5 sm:p-6">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h2 className="text-base font-extrabold text-ink-primary">
+                        Next Objectives
+                      </h2>
+                      <Badge variant={bossCleared ? 'emerald' : bossReady ? 'emerald' : 'amber'} shine={bossReady}>
+                        {bossCleared ? 'Cleared' : bossReady ? 'Ready' : 'Preparing'}
+                      </Badge>
+                    </div>
 
-        {progress.activityHistory.length === 0 ? (
-          <div className="rounded-xl border border-line bg-surface-subtle p-4 text-xs text-ink-secondary">
-            No recorded activity yet. Complete a mission stage, Python coding challenge, or knowledge check
-            to record real progress here.
-          </div>
-        ) : (
-          <div className="max-h-64 space-y-2 overflow-y-auto pr-1">
-            {progress.activityHistory.slice(0, 12).map((evt) => (
-              <div
-                key={evt.id}
-                className="flex items-center justify-between rounded-xl border border-line bg-surface-subtle px-3 py-2.5 text-xs"
-              >
-                <div>
-                  <div className="font-semibold text-ink-primary">{evt.title}</div>
-                  <div className="text-[11px] text-ink-muted">
-                    {new Date(evt.timestamp).toLocaleString()} •{' '}
-                    {evt.verifiedByFirebase ? 'Firebase Verified' : backendMode === 'firebase_emulator' ? 'Synced Practice' : 'Local Demo'}
-                  </div>
+                    <div className="command-boss-body">
+                      <DashboardArt kind="shield" />
+                      <div className="min-w-0 flex-1">
+                        <h3 className="text-base font-extrabold text-ink-primary sm:text-lg">
+                          Module {activeLesson.moduleId.split('-')[1]} Boss Battle
+                        </h3>
+                        <p className="text-xs font-semibold text-ink-secondary">
+                          {moduleCleared}/{moduleLessons.length} missions cleared ({bossPct}%)
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="command-readiness"><ProgressBar label="Module missions cleared" value={moduleCleared} max={moduleLessons.length} /></div>
+
+                    {focus.length > 0 && (
+                      <div className="space-y-1.5 border-t border-line pt-3">
+                        <span className="block text-[11px] font-bold uppercase tracking-wider text-ink-secondary">Focus Topics</span>
+                        <div className="flex flex-wrap gap-1.5">
+                          {focus.map(topic => <Badge key={topic} variant="amber" className="max-w-full whitespace-normal">{topic}</Badge>)}
+                        </div>
+                      </div>
+                    )}
+
+                    <div className="space-y-1.5 border-t border-line pt-3">
+                      <span className="block text-[11px] font-bold uppercase tracking-wider text-ink-secondary">Recommended Next</span>
+                      <ul className="space-y-1">
+                        {recommendedActivities.map(item => (
+                          <li key={item.label}>
+                            <ButtonLink to={item.to} variant="ghost" size="sm" className="h-auto w-full justify-between px-2 py-1.5 text-left text-xs font-semibold">
+                              <span className="truncate">{item.label}</span>
+                              <ArrowRight size={13} className="shrink-0" aria-hidden="true" />
+                            </ButtonLink>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+
+                    <ButtonLink to={`/learn/${bossLesson.moduleId}/${bossLesson.id}`} variant="secondary" size="sm" className="mt-auto self-start">
+                      <Swords size={15} aria-hidden="true" /> Inspect Boss Battle
+                    </ButtonLink>
+                  </Card>
                 </div>
-                {evt.xpDelta > 0 && <Badge variant="violet">+{evt.xpDelta} XP</Badge>}
-              </div>
-            ))}
+
+                {/* Compact Learning Journey Summary */}
+                <Card reveal className="command-journey-summary p-4 sm:p-5">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="space-y-0.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h2 className="text-sm font-extrabold text-ink-primary sm:text-base">Learning Journey</h2>
+                        <Badge variant="violet">{activePhase?.title ?? 'Phase 1'}</Badge>
+                      </div>
+                      <p className="text-xs text-ink-secondary">
+                        {completedModuleIds.length}/{COURSE_MODULE_COUNT} modules completed ({coursePct}%) · {xp.toLocaleString()}/{COURSE_XP.toLocaleString()} XP earned
+                      </p>
+                    </div>
+                    <Button type="button" size="sm" variant="secondary" onClick={() => selectSection('learning')}>
+                      View Full Roadmap <ArrowRight size={14} aria-hidden="true" />
+                    </Button>
+                  </div>
+
+                  <div className="mt-3">
+                    <ProgressBar label="Overall course completion" value={completedModuleIds.length} max={COURSE_MODULE_COUNT} />
+                  </div>
+
+                  <ol className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6" aria-label="Course phase milestones">
+                    {manifest.phases.map((phase, idx) => {
+                      const phaseDone = phase.modules.every(mod => completedModuleIds.includes(mod.id));
+                      const phaseUnlocked = phase.modules.some(mod => unlockedModuleIds.includes(mod.id));
+                      const doneCount = phase.modules.filter(mod => completedModuleIds.includes(mod.id)).length;
+                      return (
+                        <li
+                          key={phase.id}
+                          className={cn(
+                            'rounded-xl border px-3 py-2 text-xs transition-colors',
+                            phaseDone
+                              ? 'border-emerald-500/35 bg-emerald-500/10'
+                              : phaseUnlocked
+                                ? 'border-violet-500/35 bg-violet-500/10'
+                                : 'border-line bg-surface-subtle/60 opacity-75'
+                          )}
+                        >
+                          <div className="flex items-center justify-between gap-1 font-bold text-ink-primary">
+                            <span>Phase {idx + 1}</span>
+                            <span className="tabular-nums text-[11px] text-ink-secondary">{doneCount}/{phase.modules.length}</span>
+                          </div>
+                          <p className="mt-0.5 truncate text-[11px] text-ink-secondary">{phase.title.replace(/^Phase \d+:\s*/i, '')}</p>
+                        </li>
+                      );
+                    })}
+                  </ol>
+                </Card>
+
+                {/* Smart Recommendations & Personal Learning Goal */}
+                <div className="grid gap-4 lg:grid-cols-12">
+                  <Card className="space-y-3 p-4 sm:p-5 lg:col-span-7">
+                    <div className="flex items-center justify-between gap-2">
+                      <h2 className="text-sm font-extrabold text-ink-primary sm:text-base">Smart Recommendations</h2>
+                      <Badge variant="blue">Personalized</Badge>
+                    </div>
+                    <div className="grid gap-2.5 sm:grid-cols-2">
+                      <div className="rounded-xl border border-line bg-surface-base/75 p-3 space-y-1.5">
+                        <span className="text-[11px] font-bold uppercase tracking-wider text-violet-600 dark:text-violet-300">
+                          {progress.weakSkillTags.length > 0 ? 'Focus Review' : 'Next Step'}
+                        </span>
+                        <p className="text-xs font-semibold text-ink-primary">
+                          {progress.weakSkillTags.length > 0
+                            ? `Reinforce "${progress.weakSkillTags[0]}" in your active module.`
+                            : nextStage
+                              ? `Finish "${nextStage.label}" in ${activeLesson.title}.`
+                              : `Continue to the next mission in ${activeModule?.title ?? 'your course'}.`}
+                        </p>
+                        <ButtonLink to={resumeHref} size="sm" variant="secondary">Open Mission</ButtonLink>
+                      </div>
+                      <div className="rounded-xl border border-line bg-surface-base/75 p-3 space-y-1.5">
+                        <span className="text-[11px] font-bold uppercase tracking-wider text-cyan-700 dark:text-cyan-300">
+                          Study Habit
+                        </span>
+                        <p className="text-xs font-semibold text-ink-primary">
+                          {progress.notesByLesson[activeLesson.id]?.trim()
+                            ? 'You have saved notes for this lesson. Review them before the Boss Battle.'
+                            : 'Jot down a key takeaway in your lesson notes to boost retention.'}
+                        </p>
+                        <Button type="button" size="sm" variant="ghost" onClick={() => selectSection('learning')}>
+                          Open Notes Center
+                        </Button>
+                      </div>
+                    </div>
+                  </Card>
+
+                  <Card className="flex flex-col justify-between gap-3 p-4 sm:p-5 lg:col-span-5">
+                    <div className="flex items-center justify-between gap-2">
+                      <h2 className="text-sm font-extrabold text-ink-primary sm:text-base">Personal Learning Goal</h2>
+                      <Badge variant="emerald">{progress.streakDays}d Streak</Badge>
+                    </div>
+                    <p className="text-xs text-ink-secondary">
+                      Target: <strong className="text-ink-primary">{progress.weeklyGoalLessons} lessons / week</strong> · Set a realistic pace you can sustain.
+                    </p>
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-surface-base/75 px-3 py-2">
+                      <span className="text-xs font-semibold text-ink-primary">Weekly lesson target</span>
+                      <div className="flex items-center gap-1.5">
+                        {[1, 2, 3, 4, 5, 6].map(goal => (
+                          <button
+                            key={goal}
+                            type="button"
+                            onClick={() => void setWeeklyGoal(goal)}
+                            aria-pressed={progress.weeklyGoalLessons === goal}
+                            className={cn(
+                              'h-7 w-7 rounded-lg text-xs font-bold transition-colors',
+                              progress.weeklyGoalLessons === goal
+                                ? 'bg-violet-600 text-white'
+                                : 'border border-line bg-surface-card text-ink-secondary hover:text-ink-primary'
+                            )}
+                          >
+                            {goal}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </Card>
+                </div>
+              </>
+            )}
+
+            {activeSection === 'learning' && <DashboardMyLearning resumeHref={resumeHref} />}
+
+            {activeSection === 'challenges' && (
+              <DashboardChallenges
+                progress={progress}
+                summary={summary}
+                unlockedModuleIds={unlockedModuleIds}
+                resumeHref={resumeHref}
+              />
+            )}
+
+            {activeSection === 'achievements' && (
+              <DashboardAchievements
+                progress={progress}
+                completedModuleIds={completedModuleIds}
+                level={level}
+                xp={xp}
+                displayName={displayName}
+                takeCelebration={takeBadgeCelebration}
+              />
+            )}
+
+            {activeSection === 'activity' && (
+              <DashboardActivity
+                activityHistory={progress.activityHistory}
+                weakSkillTags={progress.weakSkillTags}
+                backendMode={backendMode}
+                resumeHref={resumeHref}
+              />
+            )}
+
+            {activeSection === 'analytics' && (
+              <DashboardAnalytics
+                progress={progress}
+                summary={summary}
+                completedModuleIds={completedModuleIds}
+                setWeeklyGoal={setWeeklyGoal}
+              />
+            )}
           </div>
-        )}
-      </Card>
+        </main>
+      </div>
     </div>
   );
 }

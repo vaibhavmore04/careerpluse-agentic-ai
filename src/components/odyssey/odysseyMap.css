@@ -1,0 +1,181 @@
+.odyssey-canvas {
+  --odyssey-sky-top: #eef4ff;
+  --odyssey-sky-mid: #f7f3ff;
+  --odyssey-sky-bot: #ecfeff;
+  --odyssey-bridge: #3b82f6;
+  --odyssey-bridge-done: #10b981;
+  --odyssey-island-shadow: rgb(30 41 59 / 0.16);
+  position: relative;
+  overflow: hidden;
+  border-radius: 2rem;
+  border: 1px solid rgb(var(--border-default));
+  background:
+    radial-gradient(ellipse at 14% 12%, rgb(99 102 241 / 0.14), transparent 42%),
+    radial-gradient(ellipse at 86% 18%, rgb(14 165 233 / 0.14), transparent 40%),
+    radial-gradient(ellipse at 50% 90%, rgb(16 185 129 / 0.1), transparent 45%),
+    linear-gradient(165deg, var(--odyssey-sky-top), var(--odyssey-sky-mid) 52%, var(--odyssey-sky-bot));
+  box-shadow: 0 24px 60px -26px rgb(15 23 42 / 0.18);
+}
+
+.dark .odyssey-canvas {
+  --odyssey-sky-top: #141210;
+  --odyssey-sky-mid: #1b1713;
+  --odyssey-sky-bot: #161412;
+  --odyssey-bridge: #e8b86d;
+  --odyssey-bridge-done: #34d399;
+  --odyssey-island-shadow: rgb(0 0 0 / 0.55);
+  background:
+    radial-gradient(ellipse at 14% 12%, rgb(232 184 109 / 0.14), transparent 42%),
+    radial-gradient(ellipse at 86% 18%, rgb(245 166 91 / 0.1), transparent 40%),
+    radial-gradient(ellipse at 50% 90%, rgb(144 88 36 / 0.16), transparent 45%),
+    linear-gradient(165deg, var(--odyssey-sky-top), var(--odyssey-sky-mid) 52%, var(--odyssey-sky-bot));
+  box-shadow: 0 28px 70px -24px rgb(0 0 0 / 0.65);
+}
+
+/* Floating island silhouette — organic, not rectangular */
+.odyssey-island {
+  --world-rgb: 124 58 237;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 0.75rem 0.75rem 1.1rem;
+  filter: drop-shadow(0 16px 22px var(--odyssey-island-shadow));
+}
+
+.odyssey-island[data-accent="violet"] { --world-rgb: 124 58 237; }
+.odyssey-island[data-accent="blue"] { --world-rgb: 37 99 235; }
+.odyssey-island[data-accent="cyan"] { --world-rgb: 8 145 178; }
+.odyssey-island[data-accent="emerald"] { --world-rgb: 5 150 105; }
+.odyssey-island[data-accent="amber"] { --world-rgb: 217 119 6; }
+.odyssey-island[data-accent="rose"] { --world-rgb: 225 29 72; }
+
+.dark .odyssey-island[data-accent="violet"] { --world-rgb: 167 139 250; }
+.dark .odyssey-island[data-accent="blue"] { --world-rgb: 96 165 250; }
+.dark .odyssey-island[data-accent="cyan"] { --world-rgb: 34 211 238; }
+.dark .odyssey-island[data-accent="emerald"] { --world-rgb: 52 211 153; }
+.dark .odyssey-island[data-accent="amber"] { --world-rgb: 245 158 11; }
+.dark .odyssey-island[data-accent="rose"] { --world-rgb: 251 113 133; }
+
+.odyssey-island-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.25rem 0.75rem;
+  border-radius: 9999px;
+  border: 1px solid rgb(var(--world-rgb) / 0.4);
+  background: rgb(var(--bg-card) / 0.88);
+  backdrop-filter: blur(8px);
+}
+
+/* Circular / octagonal checkpoint medallions */
+.odyssey-node {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 2.6rem;
+  height: 2.6rem;
+  border-radius: 9999px;
+  border: 2px solid rgb(var(--border-strong));
+  background: rgb(var(--bg-card));
+  color: rgb(var(--text-primary));
+  box-shadow: 0 6px 14px -6px rgb(15 23 42 / 0.28);
+  transition: transform 180ms ease, border-color 180ms ease, box-shadow 180ms ease;
+}
+
+.odyssey-node:hover {
+  transform: translateY(-2px) scale(1.07);
+}
+
+.odyssey-node[data-selected="true"] {
+  outline: 2.5px solid rgb(var(--world-rgb));
+  outline-offset: 2px;
+}
+
+.odyssey-node[data-state="completed"] {
+  border-color: #10b981;
+  background: radial-gradient(circle at 30% 30%, rgb(16 185 129 / 0.28), rgb(var(--bg-card)));
+}
+
+.odyssey-node[data-state="current"] {
+  border-color: rgb(var(--world-rgb));
+  background: radial-gradient(circle at 30% 30%, rgb(var(--world-rgb) / 0.3), rgb(var(--bg-card)));
+  box-shadow: 0 0 0 4px rgb(var(--world-rgb) / 0.22), 0 8px 20px -6px rgb(var(--world-rgb) / 0.55);
+}
+
+.odyssey-node[data-state="unlocked"] {
+  border-color: rgb(var(--world-rgb) / 0.75);
+}
+
+.odyssey-node[data-state="locked"] {
+  opacity: 0.72;
+  background: rgb(var(--bg-subtle));
+}
+
+.odyssey-node[data-boss="true"] {
+  width: 2.85rem;
+  height: 2.85rem;
+  border-width: 2.5px;
+}
+
+.odyssey-avatar {
+  position: absolute;
+  top: -1.45rem;
+  left: 50%;
+  transform: translateX(-50%);
+  pointer-events: none;
+  z-index: 20;
+}
+
+.odyssey-hud {
+  border-radius: 1.35rem;
+  border: 1px solid rgb(var(--border-default));
+  background: rgb(var(--bg-card) / 0.9);
+  backdrop-filter: blur(10px);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .odyssey-float-a {
+    animation: odyssey-bob 5.4s ease-in-out infinite;
+  }
+
+  .odyssey-float-b {
+    animation: odyssey-bob 6.2s ease-in-out 1.4s infinite;
+  }
+
+  .odyssey-avatar-bob {
+    animation: odyssey-avatar-hover 2.2s ease-in-out infinite;
+  }
+
+  .odyssey-bridge-pulse {
+    stroke-dasharray: 8 8;
+    animation: odyssey-energy 16s linear infinite;
+  }
+
+  .odyssey-node[data-state="current"] {
+    animation: odyssey-beacon 2.4s ease-in-out infinite;
+  }
+
+  .odyssey-tower-glow {
+    animation: odyssey-beacon 3s ease-in-out infinite;
+  }
+}
+
+@keyframes odyssey-bob {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-5px); }
+}
+
+@keyframes odyssey-avatar-hover {
+  0%, 100% { transform: translateX(-50%) translateY(0px); }
+  50% { transform: translateX(-50%) translateY(-4px); }
+}
+
+@keyframes odyssey-energy {
+  to { stroke-dashoffset: -160; }
+}
+
+@keyframes odyssey-beacon {
+  0%, 100% { box-shadow: 0 0 0 3px rgb(var(--world-rgb, 245 158 11) / 0.22); }
+  50% { box-shadow: 0 0 0 7px rgb(var(--world-rgb, 245 158 11) / 0.04); }
+}

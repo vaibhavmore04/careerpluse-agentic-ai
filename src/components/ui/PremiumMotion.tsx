@@ -6,6 +6,7 @@ export function usePointerMotion(enabled: boolean) {
   const pending = useRef<number | undefined>();
   const surface = useRef<HTMLElement>();
   const pointer = useRef<MediaQueryList>();
+  const position = useRef({ x: 0, y: 0 });
 
   function reset() {
     if (pending.current !== undefined) cancelAnimationFrame(pending.current);
@@ -34,21 +35,30 @@ export function usePointerMotion(enabled: boolean) {
       reset();
       return;
     }
-    if (pending.current !== undefined) cancelAnimationFrame(pending.current);
     surface.current = element;
-    const { clientX, clientY } = event;
+    position.current.x = event.clientX;
+    position.current.y = event.clientY;
+    if (pending.current !== undefined) return;
+    const mode = element.dataset.motionSurface;
+    const magnetic = mode === 'magnet' || mode === 'landing-hero' || mode === 'journey-photo' || mode === 'phase-stage';
     pending.current = requestAnimationFrame(() => {
       pending.current = undefined;
       const { left, top, width, height } = element.getBoundingClientRect();
       if (!width || !height) return;
-      const x = Math.min(1, Math.max(0, (clientX - left) / width));
-      const y = Math.min(1, Math.max(0, (clientY - top) / height));
-      element.style.setProperty('--spot-x', `${100 * x}%`);
-      element.style.setProperty('--spot-y', `${100 * y}%`);
-      element.style.setProperty('--tilt-x', `${(0.5 - y) * 8}deg`);
-      element.style.setProperty('--tilt-y', `${(x - 0.5) * 8}deg`);
-      element.style.setProperty('--magnet-x', `${(x - 0.5) * 10}px`);
-      element.style.setProperty('--magnet-y', `${(y - 0.5) * 6}px`);
+      const x = Math.min(1, Math.max(0, (position.current.x - left) / width));
+      const y = Math.min(1, Math.max(0, (position.current.y - top) / height));
+      if (magnetic) {
+        element.style.setProperty('--magnet-x', `${(x - 0.5) * 10}px`);
+        element.style.setProperty('--magnet-y', `${(y - 0.5) * 6}px`);
+      }
+      if (mode !== 'magnet') {
+        element.style.setProperty('--spot-x', `${100 * x}%`);
+        element.style.setProperty('--spot-y', `${100 * y}%`);
+        if (mode === 'tilt') {
+          element.style.setProperty('--tilt-x', `${(0.5 - y) * 8}deg`);
+          element.style.setProperty('--tilt-y', `${(x - 0.5) * 8}deg`);
+        }
+      }
       element.setAttribute('data-pointer-active', '');
     });
   }

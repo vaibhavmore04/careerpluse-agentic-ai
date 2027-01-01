@@ -1,5 +1,5 @@
 import { COURSE_MANIFEST } from '../manifest/courseManifest';
-import { LEARNING_STAGES_META, type LearningStageKey } from '../schemas/curriculum';
+import { LEARNING_STAGES_META, LessonActivityKeySchema, stageActivities, type LessonActivityKey } from '../schemas/curriculum';
 import { AVAILABLE_LABS, AVAILABLE_LESSONS, AVAILABLE_QUIZZES } from './available';
 import { FINAL_QUIZZES } from './finalAssessments';
 import { activityShare, categoryBudgets } from './xpAllocation';
@@ -22,25 +22,35 @@ export const LEVELS = [
 
 const modules = COURSE_MANIFEST.phases.flatMap((phase) => phase.modules);
 export const COURSE_MODULE_COUNT = modules.length;
-const stages = LEARNING_STAGES_META.map(({ key }) => key);
+const activities = LessonActivityKeySchema.options;
 
 export function computeLevel(xp: number) {
   return LEVELS.filter((level) => xp >= level.xp).length;
 }
 
 export interface CourseEvidence {
-  stageProgressMap?: Record<string, LearningStageKey[]>;
+  stageProgressMap?: Record<string, LessonActivityKey[]>;
   appliedLessonIds?: string[];
   passedQuizIds?: string[];
   passedLabIds?: string[];
 }
 
 type Requirement = { id: string; complete: (evidence: CourseEvidence) => boolean };
-const stage = (lessonId: string, key: LearningStageKey): Requirement => ({
-  id: `${lessonId}:${key}`,
-  complete: (data) => Boolean(data.stageProgressMap?.[lessonId]?.includes(key))
-    && (key !== 'apply' || Boolean(data.appliedLessonIds?.includes(lessonId))),
+export function hasLessonActivity(data: CourseEvidence, lessonId: string, key: LessonActivityKey) {
+  return Boolean(data.stageProgressMap?.[lessonId]?.includes(key))
+    && (key !== 'apply' || Boolean(data.appliedLessonIds?.includes(lessonId)));
+}
+
+// Read-time migration: derive the five stages from existing activity evidence.
+export function getCompletedStages(data: CourseEvidence, lessonId: string) {
+  return LEARNING_STAGES_META.filter(({ activities }) =>
+    activities.every(key => hasLessonActivity(data, lessonId, key))).map(({ key }) => key);
+}
+
+const stage = (lessonId: string, key: LessonActivityKey): Requirement => ({
+  id: `${lessonId}:${key}`, complete: (data) => hasLessonActivity(data, lessonId, key),
 });
+
 const quiz = (id: string): Requirement => ({
   id, complete: (data) => Boolean(data.passedQuizIds?.includes(id)),
 });
@@ -48,21 +58,25 @@ const lab = (id: string): Requirement => ({
   id, complete: (data) => Boolean(data.passedLabIds?.includes(id)),
 });
 
+const labs = Object.values(AVAILABLE_LABS);
+const quizzes = Object.values(AVAILABLE_QUIZZES);
+const lessonRequirements = new Map(AVAILABLE_LESSONS.map(lesson => [lesson.id, [
+  ...activities.map(key => stage(lesson.id, key)),
+  ...labs.filter(item => item.lessonId === lesson.id).map(item => lab(item.id)),
+  ...quizzes.filter(item => item.lessonId === lesson.id).map(item => quiz(item.id)),
+]]));
+
 const plans = modules.map(({ id, number }) => {
   const lessons = AVAILABLE_LESSONS.filter((lesson) => lesson.moduleId === id);
-  const labs = Object.values(AVAILABLE_LABS).filter((item) => item.moduleId === id);
-  const quizzes = Object.values(AVAILABLE_QUIZZES).filter((item) => item.moduleId === id);
+  const moduleLabs = labs.filter(item => item.moduleId === id);
+  const moduleQuizzes = quizzes.filter(item => item.moduleId === id);
   const final = FINAL_QUIZZES[`final-${id}`];
-  const mandatory = [
-    ...lessons.flatMap((lesson) => stages.map((key) => stage(lesson.id, key))),
-    ...labs.map((item) => lab(item.id)),
-    ...quizzes.map((item) => quiz(item.id)),
-  ];
+  const mandatory = lessons.flatMap(lesson => lessonRequirements.get(lesson.id) ?? []);
   const categories = [
-    lessons.flatMap((lesson) => [stage(lesson.id, 'discover'), stage(lesson.id, 'understand')]),
-    lessons.flatMap((lesson) => [stage(lesson.id, 'watch'), stage(lesson.id, 'experiment')]),
-    [...labs.map((item) => lab(item.id)), ...lessons.map((lesson) => stage(lesson.id, 'apply'))],
-    quizzes.map((item) => quiz(item.id)),
+    lessons.flatMap((lesson) => stageActivities('learn').map(key => stage(lesson.id, key))),
+    lessons.flatMap((lesson) => stageActivities('explore').map(key => stage(lesson.id, key))),
+    [...moduleLabs.map((item) => lab(item.id)), ...lessons.map((lesson) => stage(lesson.id, 'apply'))],
+    moduleQuizzes.map((item) => quiz(item.id)),
     final ? [quiz(final.id)] : [],
   ];
   const budget = categoryBudgets(number);
@@ -71,11 +85,13 @@ const plans = modules.map(({ id, number }) => {
     // Spread whole points across the fixed order, independent of which activity is done first.
     xp: activityShare(budget[category], index, items.length),
   })));
-  return { id, number, mandatory, final, awards };
+  return { id, mandatory, final, awards };
 });
 
+const xpByActivity = new Map(plans.flatMap(plan => plan.awards.map(({ id, xp }) => [id, xp] as const)));
+
 export function activityXP(id: string) {
-  return plans.flatMap((plan) => plan.awards).find((award) => award.id === id)?.xp ?? 0;
+  return xpByActivity.get(id) ?? 0;
 }
 
 export function canTakeFinal(moduleId: string, data: CourseEvidence) {
@@ -107,9 +123,7 @@ export function isModuleUnlocked(moduleId: string, data: CourseEvidence) {
 }
 
 export function lessonComplete(lessonId: string, data: CourseEvidence) {
-  return stages.every((key) => stage(lessonId, key).complete(data))
-    && Object.values(AVAILABLE_LABS).filter((item) => item.lessonId === lessonId).every((item) => lab(item.id).complete(data))
-    && Object.values(AVAILABLE_QUIZZES).filter((item) => item.lessonId === lessonId).every((item) => quiz(item.id).complete(data));
+  return lessonRequirements.get(lessonId)?.every(item => item.complete(data)) ?? false;
 }
 
 export function getCompletedLessons(data: CourseEvidence) {
@@ -122,11 +136,7 @@ export function getSkillProgress(data: CourseEvidence) {
   const unlocked = getCourseProgress(data).unlockedModuleIds;
   const skills: Record<string, { done: number; total: number }> = {};
   for (const lesson of AVAILABLE_LESSONS) {
-    const requirements = [
-      ...stages.map((key) => stage(lesson.id, key)),
-      ...Object.values(AVAILABLE_LABS).filter((item) => item.lessonId === lesson.id).map((item) => lab(item.id)),
-      ...Object.values(AVAILABLE_QUIZZES).filter((item) => item.lessonId === lesson.id).map((item) => quiz(item.id)),
-    ];
+    const requirements = lessonRequirements.get(lesson.id) ?? [];
     const done = unlocked.includes(lesson.moduleId) ? requirements.filter((item) => item.complete(data)).length : 0;
     for (const tag of new Set(lesson.skillTags)) {
       const skill = skills[tag] ??= { done: 0, total: 0 };
@@ -138,7 +148,7 @@ export function getSkillProgress(data: CourseEvidence) {
 }
 
 export function validApplySubmission(lessonId: string, submission?: { responseText?: string; checkedCriteria?: string[] }) {
-  const task = AVAILABLE_LESSONS.find((lesson) => lesson.id === lessonId)?.stages.apply
+  const task = AVAILABLE_LESSONS.find((lesson) => lesson.id === lessonId)?.stages.practice
     .find((block) => block.type === 'project_task');
   return Boolean(task && typeof submission?.responseText === 'string' && submission.responseText.trim().length >= 25
     && Array.isArray(submission.checkedCriteria) && submission.checkedCriteria.some((criterion) => task.checklist.includes(criterion)));
